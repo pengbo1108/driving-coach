@@ -1,5 +1,5 @@
 // sw.js — 离线缓存应用壳（仅安全上下文下注册）
-const CACHE = 'driving-coach-v2';
+const CACHE = 'driving-coach-v3';
 const SHELL = [
   './', './index.html', './css/app.css',
   './js/ui.js', './js/analysis.js', './js/store.js', './js/sensors.js', './js/charts.js', './js/github.js',

@@ -143,6 +143,43 @@ canvas { display: block; width: 100%; }
 .event-table .sev { color: var(--warn); font-weight: 700; }
 .tag-a { color: var(--a); } .tag-b { color: var(--b); }
 
+/* 对比报告增强 */
+.report-hero { border-top: 3px solid var(--accent2); }
+.verdict .winner { font-size: 21px; }
+.verdict .margin { font-size: 13px; color: var(--text); margin-top: 6px; line-height: 1.5; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px 0 4px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 9px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); }
+.chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.chip.ca i { background: var(--a); } .chip.cb i { background: var(--b); }
+.chip.ca { color: var(--a); } .chip.cb { color: var(--b); }
+.route-line { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.vs-card { position: relative; }
+.vs-card.win { box-shadow: 0 0 0 1px var(--accent2) inset; }
+.vs-card .crown { position: absolute; top: -10px; right: 8px; font-size: 18px; }
+.section-title .st-sub { font-weight: 400; font-size: 11.5px; color: var(--muted); margin-left: 6px; }
+.dim-row .dim-name { width: 52px; }
+.tug { flex: 1; display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--bg); min-width: 0; }
+.tug-a { background: var(--a); display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+.tug-b { background: var(--b); display: flex; align-items: center; justify-content: flex-start; min-width: 0; }
+.tug-a span, .tug-b span { font-size: 11px; font-weight: 700; color: #06202e; padding: 0 5px; white-space: nowrap; }
+.dim-delta { width: 40px; text-align: right; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.dim-delta.da { color: var(--a); } .dim-delta.db { color: var(--b); }
+.ev-head { font-weight: 700; font-size: 13px; margin: 10px 0 4px; }
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.stat { background: var(--bg); border-radius: 10px; padding: 10px 4px; text-align: center; }
+.stat b { display: block; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 10.5px; color: var(--muted); }
+.fair-note { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+.report-actions { position: sticky; bottom: 60px; display: flex; gap: 10px; padding: 10px 0; background: linear-gradient(180deg, transparent, var(--bg) 35%); }
+.report-actions .btn { flex: 1; }
+@media (max-width: 400px) {
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .verdict .winner { font-size: 18px; }
+  .dim-row .dim-name { width: 44px; font-size: 12px; }
+  .dim-delta { width: 34px; font-size: 11px; }
+  .tug-a span, .tug-b span { font-size: 10px; padding: 0 3px; }
+}
+
 /* 设置 */
 .weight-row { margin-bottom: 14px; }
 .weight-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }

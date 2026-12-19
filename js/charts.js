@@ -12,9 +12,9 @@ function setup(canvas, cssW, cssH) {
 }
 
 export function drawRadar(canvas, labels, series) {
-  const cssW = canvas.clientWidth || 320, cssH = Math.min(cssW, 340);
+  const cssW = canvas.clientWidth || 320, cssH = Math.min(cssW, 360);
   const { ctx, w, h } = setup(canvas, cssW, cssH);
-  const cx = w / 2, cy = h / 2 + 6, R = Math.min(w, h) / 2 - 40;
+  const cx = w / 2, cy = h / 2 + 6, R = Math.min(w, h) / 2 - 46;
   const n = labels.length;
   const ang = i => -Math.PI / 2 + i * 2 * Math.PI / n;
   // 网格
@@ -33,10 +33,10 @@ export function drawRadar(canvas, labels, series) {
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * Math.cos(a), cy + R * Math.sin(a)); ctx.stroke();
   }
   // 标签
-  ctx.fillStyle = COLORS.text; ctx.font = '13px system-ui, sans-serif';
+  ctx.fillStyle = COLORS.text; ctx.font = '12px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (let i = 0; i < n; i++) {
-    const a = ang(i), lr = R + 22;
+    const a = ang(i), lr = R + 24;
     ctx.fillText(labels[i], cx + lr * Math.cos(a), cy + lr * Math.sin(a));
   }
   // 数据

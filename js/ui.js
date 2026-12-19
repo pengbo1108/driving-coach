@@ -302,20 +302,26 @@ function renderReport(rp) {
   const dimWin = DIMENSIONS.map(d => ({ d, w: sa[d.key] >= sb[d.key] ? 'A' : 'B', a: sa[d.key], b: sb[d.key] }));
   const aWins = dimWin.filter(x => x.w === 'A').map(x => x.d.name);
   const bWins = dimWin.filter(x => x.w === 'B').map(x => x.d.name);
-  let verdictText = `${esc(winName)} 综合更优（领先 ${margin.toFixed(1)} 分）。`;
-  if (aWins.length) verdictText += ` ${esc(A.session.driver)} 在${aWins.join('、')}领先`;
-  if (bWins.length) verdictText += `${aWins.length ? '；' : ' '}${esc(B.session.driver)} 在${bWins.join('、')}领先`;
-  verdictText += '。';
+  const verdictShort = `🏆 ${esc(winName)} 综合更优`;
+  let verdictDetail = `领先 ${margin.toFixed(1)} 分`;
+  if (aWins.length) verdictDetail += ` · ${esc(A.session.driver)} 赢 ${aWins.join('、')}`;
+  if (bWins.length) verdictDetail += ` · ${esc(B.session.driver)} 赢 ${bWins.join('、')}`;
+  const chipsHtml = dimWin.map(({ d, w }) => `<span class="chip ${w === 'A' ? 'ca' : 'cb'}"><i></i>${d.name}</span>`).join('');
 
-  const dimRows = dimWin.map(({ d, w, a, b }) => `
+  const dimRows = dimWin.map(({ d, w, a, b }) => {
+    const total = a + b || 1;
+    const ap = a / total * 100, bp = 100 - ap;
+    const delta = Math.abs(a - b).toFixed(0);
+    return `
     <div class="dim-row">
       <div class="dim-name">${d.name}</div>
-      <div class="dim-bars">
-        <div class="dim-bar a"><i style="width:${a}%"></i></div>
-        <div class="dim-bar b"><i style="width:${b}%"></i></div>
+      <div class="tug">
+        <div class="tug-a" style="width:${ap.toFixed(1)}%"><span>${a.toFixed(0)}</span></div>
+        <div class="tug-b" style="width:${bp.toFixed(1)}%"><span>${b.toFixed(0)}</span></div>
       </div>
-      <div class="dim-nums"><span class="${w === 'A' ? 'wa' : ''}">${a.toFixed(0)}</span> / <span class="${w === 'B' ? 'wb' : ''}">${b.toFixed(0)}</span></div>
-    </div>`).join('');
+      <div class="dim-delta ${w === 'A' ? 'da' : 'db'}">+${delta}</div>
+    </div>`;
+  }).join('');
 
   const evTable = (res, tag) => {
     const evs = [...res.events].sort((x, y) => y.severity - x.severity).slice(0, 6);
@@ -328,48 +334,64 @@ function renderReport(rp) {
   const confName = { high: '高', medium: '中', low: '低' }[f.confidence];
   const fairnessHtml = `
     <div class="fairness">
-      <div>路线重叠 <b>${f.overlapPct.toFixed(0)}%</b> · 共同计分路段 <b>${f.matchedKm.toFixed(2)} km</b> · 起点对齐偏移 <b>${f.offsetM} m</b></div>
-      <div>分段胜负：<span class="tag-a">${esc(A.session.driver)} ${rp.winsA} 段</span> / <span class="tag-b">${esc(B.session.driver)} ${rp.winsB} 段</span>（共 ${rp.matched.length} 段，平局未计）</div>
-      <div>用时 A <b>${fmtTime(f.durationA)}</b> / B <b>${fmtTime(f.durationB)}</b> · 停车差异箱 <b>${f.stopBins}</b> 个（红绿灯/拥堵已尽量剔除）</div>
-      <div class="conf">对比置信度：<b>${confName}</b> ${f.singleRun ? '· 每位司机仅 1 条记录，建议各多跑几次取统计，单次对比受路况影响较大' : '· 已纳入多次记录的一致性'}</div>
-      ${f.crossA ? `<div>${esc(A.session.driver)} 跨 ${f.crossA.runs} 次记录总分波动 σ=${f.crossA.sd.toFixed(1)}</div>` : ''}
-      ${f.crossB ? `<div>${esc(B.session.driver)} 跨 ${f.crossB.runs} 次记录总分波动 σ=${f.crossB.sd.toFixed(1)}</div>` : ''}
+      <div class="stat-grid">
+        <div class="stat"><b>${f.overlapPct.toFixed(0)}%</b><span>路线重叠</span></div>
+        <div class="stat"><b>${f.matchedKm.toFixed(2)}</b><span>共同 km</span></div>
+        <div class="stat"><b><span class="tag-a">${rp.winsA}</span>:<span class="tag-b">${rp.winsB}</span></b><span>分段胜负</span></div>
+        <div class="stat"><b>${confName}</b><span>置信度</span></div>
+      </div>
+      <div class="fair-note">起点对齐偏移 ${f.offsetM}m · 用时 A ${fmtTime(f.durationA)} / B ${fmtTime(f.durationB)} · 停车差异箱 ${f.stopBins} 个（红绿灯/拥堵已尽量剔除）</div>
+      <div class="fair-note">${f.singleRun ? '⚠ 每位司机仅 1 条记录，建议各多跑几次取统计，单次对比受路况影响较大' : '✓ 已纳入多次记录的一致性'}</div>
+      ${f.crossA ? `<div class="fair-note">${esc(A.session.driver)} 跨 ${f.crossA.runs} 次记录总分波动 σ=${f.crossA.sd.toFixed(1)}</div>` : ''}
+      ${f.crossB ? `<div class="fair-note">${esc(B.session.driver)} 跨 ${f.crossB.runs} 次记录总分波动 σ=${f.crossB.sd.toFixed(1)}</div>` : ''}
     </div>`;
 
   box.innerHTML = `
-    <div class="card">
+    <div class="card report-hero">
       <div class="verdict">
-        <div class="winner">🏆 ${verdictText}</div>
-        <div class="margin">${esc(A.session.route)} · ${fmtDate(A.session.startedAt)} 对比</div>
+        <div class="winner">${verdictShort}</div>
+        <div class="margin">${verdictDetail}</div>
+        <div class="chips">${chipsHtml}</div>
+        <div class="route-line">${esc(A.session.route)} · ${fmtDate(A.session.startedAt)}</div>
       </div>
       <div class="vs-cards">
-        <div class="vs-card a"><div class="name tag-a">${esc(A.session.driver)}</div><div class="total">${A.result.overall.toFixed(1)}</div><div class="meta">${fmtDate(A.session.startedAt)} ${confBadge(A.quality.confidence)}</div></div>
-        <div class="vs-card b"><div class="name tag-b">${esc(B.session.driver)}</div><div class="total">${B.result.overall.toFixed(1)}</div><div class="meta">${fmtDate(B.session.startedAt)} ${confBadge(B.quality.confidence)}</div></div>
+        <div class="vs-card a ${overallWinner === 'A' ? 'win' : ''}">
+          <div class="crown">${overallWinner === 'A' ? '👑' : ''}</div>
+          <div class="name tag-a">${esc(A.session.driver)}</div>
+          <div class="total">${A.result.overall.toFixed(1)}</div>
+          <div class="meta">${fmtDate(A.session.startedAt)} ${confBadge(A.quality.confidence)}</div>
+        </div>
+        <div class="vs-card b ${overallWinner === 'B' ? 'win' : ''}">
+          <div class="crown">${overallWinner === 'B' ? '👑' : ''}</div>
+          <div class="name tag-b">${esc(B.session.driver)}</div>
+          <div class="total">${B.result.overall.toFixed(1)}</div>
+          <div class="meta">${fmtDate(B.session.startedAt)} ${confBadge(B.quality.confidence)}</div>
+        </div>
       </div>
       <canvas id="radar"></canvas>
       <div class="legend" id="radar-legend"></div>
     </div>
 
     <div class="card">
-      <div class="section-title">五维得分（上 ${esc(A.session.driver)} / 下 ${esc(B.session.driver)}）</div>
+      <div class="section-title">五维对比 <span class="st-sub">左蓝 ${esc(A.session.driver)} · 右橙 ${esc(B.session.driver)}</span></div>
       ${dimRows}
-      <p class="hint">权重：${DIMENSIONS.map(d => `${d.name} ${(normalizeWeights(state.weights)[d.key] * 100).toFixed(0)}%`).join(' · ')}（可在设置页调整）</p>
+      <p class="hint">权重：${DIMENSIONS.map(d => `${d.name} ${(normalizeWeights(state.weights)[d.key] * 100).toFixed(0)}%`).join(' · ')}（设置页可调）</p>
     </div>
 
     <div class="card">
-      <div class="section-title">分段对比热力图（谁在该路段更平顺）</div>
+      <div class="section-title">分段热力图 <span class="st-sub">谁在该路段更平顺</span></div>
       <canvas id="heatmap"></canvas>
       <div class="legend" id="heat-legend"></div>
-      <div class="section-title">速度-距离曲线（按距离对齐）</div>
+      <div class="section-title">速度-距离曲线 <span class="st-sub">按距离对齐</span></div>
       <canvas id="speedprofile"></canvas>
       <div class="legend" id="speed-legend"></div>
     </div>
 
     <div class="card">
-      <div class="section-title">显著事件（按强度排序，前 6）</div>
-      <div class="tag-a" style="font-weight:700;margin-bottom:4px">${esc(A.session.driver)}</div>
+      <div class="section-title">显著事件 <span class="st-sub">按强度前 6</span></div>
+      <div class="ev-head"><span class="tag-a">${esc(A.session.driver)}（${A.result.events.length} 个）</span></div>
       ${evTable(A.result, 'tag-a')}
-      <div class="tag-b" style="font-weight:700;margin:12px 0 4px">${esc(B.session.driver)}</div>
+      <div class="ev-head"><span class="tag-b">${esc(B.session.driver)}（${B.result.events.length} 个）</span></div>
       ${evTable(B.result, 'tag-b')}
     </div>
 
@@ -378,7 +400,7 @@ function renderReport(rp) {
       ${fairnessHtml}
     </div>
 
-    <div class="row">
+    <div class="report-actions">
       <button class="btn" id="btn-back-hist">返回历史</button>
       <button class="btn primary" id="btn-recompare">重新对比</button>
     </div>`;
