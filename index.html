@@ -26,12 +26,12 @@
       <section class="page active" id="page-record">
         <div class="card" id="record-setup">
           <h2>开始记录</h2>
-          <label>司机姓名
-            <input id="in-driver" list="driver-list" placeholder="如：张三" autocomplete="off" />
+          <label>司机基础名
+            <input id="in-driver" list="driver-list" placeholder="留空=司机-时间戳；如：张三" autocomplete="off" />
             <datalist id="driver-list"></datalist>
           </label>
-          <label>路线名称
-            <input id="in-route" list="route-list" placeholder="如：上班路线A" autocomplete="off" />
+          <label>路线基础名
+            <input id="in-route" list="route-list" placeholder="留空=线路-时间戳；如：上班路线" autocomplete="off" />
             <datalist id="route-list"></datalist>
           </label>
           <label>备注（可选）
@@ -138,6 +138,20 @@
         <div id="trend-list"></div>
       </section>
 
+      <!-- ========== 画像页 ========== -->
+      <section class="page" id="page-profile">
+        <div class="card">
+          <h2>司机画像</h2>
+          <p class="hint">基于<strong>同名司机</strong>（自动去掉时间戳后缀）的所有驾驶数据聚合分析。点「查看画像」看单人详情；勾选两位司机可对比画像。</p>
+          <div class="row">
+            <button class="btn small" id="btn-demo-profile">载入画像演示数据</button>
+            <button class="btn primary small hidden" id="btn-profile-compare">对比所选画像</button>
+          </div>
+        </div>
+        <div id="profile-list"></div>
+        <div id="profile-detail"></div>
+      </section>
+
       <!-- ========== 设置页 ========== -->
       <section class="page" id="page-settings">
         <div class="card">
@@ -197,6 +211,7 @@
       <button class="tab" data-page="history"><span>🗂</span>历史</button>
       <button class="tab" data-page="compare"><span>⚖️</span>对比</button>
       <button class="tab" data-page="trend"><span>📈</span>趋势</button>
+      <button class="tab" data-page="profile"><span>👤</span>画像</button>
       <button class="tab" data-page="settings"><span>⚙️</span>设置</button>
     </nav>
 

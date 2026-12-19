@@ -3,7 +3,7 @@ import { APP_VERSION } from './js/version.js';
 const CACHE = 'driving-coach-v' + APP_VERSION;
 const SHELL = [
   './', './index.html', './css/app.css', './css/vendor/leaflet.css',
-  './js/ui.js', './js/analysis.js', './js/store.js', './js/sensors.js', './js/charts.js', './js/github.js', './js/version.js', './js/demo.js', './js/vendor/leaflet.js',
+  './js/ui.js', './js/analysis.js', './js/store.js', './js/sensors.js', './js/charts.js', './js/github.js', './js/version.js', './js/demo.js', './js/naming.js', './js/profile.js', './js/vendor/leaflet.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
 ];
 

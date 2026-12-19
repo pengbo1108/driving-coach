@@ -24,6 +24,7 @@ g.Element = window.Element; g.Node = window.Node; g.HTMLCanvasElement = window.H
 g.confirm = () => true; g.alert = () => {};
 window.confirm = () => true; window.alert = () => {};
 window.scrollTo = () => {};
+window.Element.prototype.scrollIntoView = function () {};
 def('indexedDB', indexedDB); window.indexedDB = indexedDB; def('IDBKeyRange', IDBKeyRange); window.IDBKeyRange = IDBKeyRange;
 
 // ---- Canvas 桩（jsdom 无 canvas 实现）----
@@ -70,17 +71,18 @@ await sleep(120); // init 异步 refreshMeta
 
 console.log('[1] 初始化');
 check('页面加载且记录页激活', $('#page-record').classList.contains('active'));
-check('底部导航 5 个 tab', window.document.querySelectorAll('.tab').length === 5);
+check('底部导航 6 个 tab', window.document.querySelectorAll('.tab').length === 6);
 check('支持提示已渲染', $('#support-hint').textContent.length > 0);
 check('品牌名为驾驶风格评估', $('.brand').textContent === '驾驶风格评估', $('.brand').textContent);
 check('品牌无小汽车图标', !$('.brand').textContent.includes('🚗'));
 check('底部版本号已渲染', /^v\d+\.\d+\.\d+/.test($('#version-stamp').textContent), $('#version-stamp').textContent);
-check('默认司机名为时间戳', $('#in-driver').value.startsWith('司机-'), $('#in-driver').value);
-check('默认路线非空', $('#in-route').value.length > 0, $('#in-route').value);
+check('司机输入默认为空（留空用默认）', $('#in-driver').value === '');
+check('路线输入默认为空（留空用默认）', $('#in-route').value === '');
 check('GitHub 配置字段齐全', !!$('#gh-owner') && !!$('#gh-repo') && !!$('#gh-token') && !!$('#gh-branch') && !!$('#gh-auto'));
 check('拉取按钮存在', !!$('#btn-pull'));
 check('演示对比按钮存在', !!$('#btn-demo-compare'));
 check('趋势页签存在', !!$('.tab[data-page="trend"]'));
+check('画像页签存在', !!$('.tab[data-page="profile"]'));
 
 console.log('[2] 注入两条同路线仿真记录');
 resetSeed(42);
@@ -180,7 +182,8 @@ check('分析完成显示结果页', !$('#record-result').classList.contains('hi
 check('迷你结果含总分', $('#mini-result').textContent.includes('分'));
 const metas2 = await store.getAllMeta();
 check('新记录已入库（共3条）', metas2.length === 3, `实际 ${metas2.length}`);
-check('新记录司机正确', metas2.some(m => m.driver === '王五' && m.route === '下班路线'));
+check('新记录司机正确', metas2.some(m => m.driverBase === '王五' && m.routeBase === '下班路线'));
+check('新记录带时间戳后缀', metas2.some(m => m.driverBase === '王五' && /^王五-\d{12}$/.test(m.driver)));
 
 console.log('[7] 演示数据与趋势');
 {
@@ -195,7 +198,19 @@ console.log('[7] 演示数据与趋势');
   check('趋势页激活', $('#page-trend').classList.contains('active'));
 }
 
-console.log('[8] 运行时错误');
+console.log('[8] 画像页');
+{
+  $('.tab[data-page="profile"]').click(); await sleep(60);
+  check('画像页激活', $('#page-profile').classList.contains('active'));
+  $('#btn-demo-profile').click(); await sleep(2000);
+  const cards = window.document.querySelectorAll('#profile-list .profile-card');
+  check('画像列表渲染司机卡片', cards.length >= 2, `${cards.length}`);
+  const viewBtn = window.document.querySelector('#profile-list .pf-view');
+  if (viewBtn) { viewBtn.click(); await sleep(1000); }
+  check('单人画像详情渲染', $('#profile-detail').textContent.includes('平均总分'));
+}
+
+console.log('[9] 运行时错误');
 check('无未捕获错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 
 console.log(`\n结果: ${pass}/${pass + fail} 通过`);

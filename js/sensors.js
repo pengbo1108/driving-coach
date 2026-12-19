@@ -178,7 +178,9 @@ export class Recorder {
     const endedAt = Date.now();
     const session = {
       id: `${this.meta.driver}-${this.meta.route}-${this.meta.startedAt}`,
-      driver: this.meta.driver, route: this.meta.route, note: this.meta.note || '',
+      driver: this.meta.driver, route: this.meta.route,
+      driverBase: this.meta.driverBase || this.meta.driver, routeBase: this.meta.routeBase || this.meta.route,
+      note: this.meta.note || '',
       startedAt: this.meta.startedAt, endedAt,
       motion: this.motion, gps: this.gps,
     };

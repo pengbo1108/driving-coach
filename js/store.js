@@ -66,6 +66,7 @@ export async function getAllMeta() {
   const all = await getAllSessions();
   return all.map(s => ({
     id: s.id, driver: s.driver, route: s.route, note: s.note,
+    driverBase: s.driverBase || s.driver, routeBase: s.routeBase || s.route,
     startedAt: s.startedAt, endedAt: s.endedAt,
     duration: s.meta?.duration, distance: s.meta?.distance,
     overall: s.meta?.overall, confidence: s.meta?.confidence,

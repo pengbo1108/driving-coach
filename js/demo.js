@@ -89,7 +89,7 @@ function toSession(traj, driver, route, startedAt, demoTag) {
       gps.push([Math.round(t * 1000), +lat.toFixed(7), +lon.toFixed(7), +Math.max(0, traj.v[i] + gauss(0.15)).toFixed(2), +((traj.heading[i] * 180 / Math.PI + 360) % 360).toFixed(1), +(5 + rnd() * 6).toFixed(1)]);
     }
   }
-  return { id: `demo-${demoTag}-${startedAt}`, driver, route, note: '演示数据', demo: true, startedAt, endedAt: startedAt + traj.t[traj.t.length - 1] * 1000, motion, gps };
+  return { id: `demo-${demoTag}-${startedAt}`, driver, route, driverBase: driver, routeBase: route, note: '演示数据', demo: true, startedAt, endedAt: startedAt + traj.t[traj.t.length - 1] * 1000, motion, gps };
 }
 
 // 生成两条演示记录（平顺 vs 激进），时间戳错开

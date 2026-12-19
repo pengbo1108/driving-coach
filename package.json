@@ -8,8 +8,9 @@
     "start": "node server.js",
     "test": "node test/simulate.mjs",
     "test:github": "node test/github.mjs",
+    "test:profile": "node test/profile.mjs",
     "test:smoke": "node test/smoke.mjs",
-    "test:all": "node test/simulate.mjs && node test/github.mjs && node test/smoke.mjs"
+    "test:all": "node test/simulate.mjs && node test/github.mjs && node test/profile.mjs && node test/smoke.mjs"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.9",

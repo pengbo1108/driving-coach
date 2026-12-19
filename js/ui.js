@@ -4,6 +4,8 @@ import { APP_VERSION, BUILD_DATE, APP_NAME } from './version.js';
 import * as store from './store.js';
 import * as github from './github.js';
 import { makeDemoSessions, makeDemoTrend } from './demo.js';
+import { makeName, baseName } from './naming.js';
+import { buildProfile, compareProfiles } from './profile.js';
 import { Recorder, sensorSupport, requestMotionPermission } from './sensors.js';
 import { drawRadar, drawHeatmap, drawSpeedProfile, drawLegend, drawGBall, drawRouteMap, drawTrend, DIM_COLORS, COLORS } from './charts.js';
 
@@ -15,6 +17,7 @@ const state = {
   page: 'record',
   metas: [],
   selected: new Set(),
+  profileSelected: new Set(),
   weights: { ...DEFAULT_WEIGHTS },
   gh: { owner: '', repo: '', token: '', branch: 'main', auto: true },
   recorder: null,
@@ -57,6 +60,7 @@ function showPage(name) {
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === name));
   if (name === 'history') { refreshMeta().then(() => renderHistory()); }
   if (name === 'trend') { refreshMeta().then(() => renderTrend()); }
+  if (name === 'profile') { refreshMeta().then(() => renderProfile()); }
   if (name === 'settings') renderWeights();
   window.scrollTo(0, 0);
 }
@@ -76,25 +80,28 @@ function initRecord() {
   $('#btn-again').addEventListener('click', () => {
     $('#record-result').classList.add('hidden');
     $('#record-setup').classList.remove('hidden');
-    $('#in-driver').value = tsName('司机'); // 每次新记录给一个不重复的默认司机名
+    // 保留基础名输入；时间戳后缀在每次开始记录时重新生成
   });
   $('#btn-to-history').addEventListener('click', () => showPage('history'));
 }
 
 async function startRecording() {
-  const driver = $('#in-driver').value.trim();
-  const route = $('#in-route').value.trim();
+  const driverInput = $('#in-driver').value.trim();
+  const routeInput = $('#in-route').value.trim();
   const note = $('#in-note').value.trim();
-  if (!driver || !route) { toast('请填写司机姓名和路线名称'); return; }
+  const driverBase = driverInput || '司机';
+  const routeBase = routeInput || '线路';
+  const driver = makeName(driverInput, '司机');   // 基础名（留空=司机）+ -年月日小时分钟
+  const route = makeName(routeInput, '线路');     // 基础名（留空=线路）+ -年月日小时分钟
   const sup = sensorSupport();
   if (!sup.motion || !sup.geo) { toast('传感器不可用，无法记录'); return; }
   if (sup.needsPermission) {
     const p = await requestMotionPermission();
     if (p !== 'granted') { toast('未获得运动传感器授权'); return; }
   }
-  // 记住输入
+  // 记住基础名（下次预填，便于同司机/同路线多次记录）
   const s = store.loadSettings();
-  s.lastDriver = driver; s.lastRoute = route; store.saveSettings(s);
+  s.lastDriverBase = driverBase; s.lastRouteBase = routeBase; store.saveSettings(s);
 
   $('#record-setup').classList.add('hidden');
   $('#record-result').classList.add('hidden');
@@ -104,7 +111,7 @@ async function startRecording() {
 
   state.recorder = new Recorder(onLiveUpdate);
   state.recording = true;
-  await state.recorder.start({ driver, route, note, startedAt: Date.now() });
+  await state.recorder.start({ driver, route, driverBase, routeBase, note, startedAt: Date.now() });
   toast('开始记录：请先静止约 3 秒完成标定');
 }
 
@@ -166,6 +173,7 @@ async function stopRecording() {
   session.meta = {
     duration: r.quality.duration, distance: r.quality.distance,
     overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores,
+    driverBase: session.driverBase, routeBase: session.routeBase,
   };
   await store.putSession(session);
   $('#btn-stop').disabled = false;
@@ -204,9 +212,9 @@ function renderMiniResult(session, r) {
 // ---------------- 历史 ----------------
 async function refreshMeta() {
   state.metas = await store.getAllMeta();
-  // 填充 datalist 与筛选
-  const drivers = [...new Set(state.metas.map(m => m.driver))];
-  const routes = [...new Set(state.metas.map(m => m.route))];
+  // datalist 与筛选用基础名（去时间戳后缀）
+  const drivers = [...new Set(state.metas.map(m => m.driverBase))];
+  const routes = [...new Set(state.metas.map(m => m.routeBase))];
   $('#driver-list').innerHTML = drivers.map(d => `<option value="${esc(d)}">`).join('');
   $('#route-list').innerHTML = routes.map(d => `<option value="${esc(d)}">`).join('');
   const fr = $('#filter-route'), fd = $('#filter-driver');
@@ -219,8 +227,8 @@ async function refreshMeta() {
 function renderHistory() {
   const fr = $('#filter-route').value, fd = $('#filter-driver').value;
   let list = state.metas;
-  if (fr) list = list.filter(m => m.route === fr);
-  if (fd) list = list.filter(m => m.driver === fd);
+  if (fr) list = list.filter(m => m.routeBase === fr);
+  if (fd) list = list.filter(m => m.driverBase === fd);
   const box = $('#session-list');
   if (!list.length) {
     box.innerHTML = '<div class="empty">还没有记录。去「记录」页开一圈吧。</div>';
@@ -232,7 +240,7 @@ function renderHistory() {
     return `<div class="session ${sel ? 'selected' : ''}" data-id="${esc(m.id)}">
       <div class="check">${sel ? '✓' : ''}</div>
       <div class="info">
-        <div class="title">${esc(m.driver)} · ${esc(m.route)} ${confBadge(m.confidence)}</div>
+        <div class="title">${esc(m.driverBase)} · ${esc(m.routeBase)} ${confBadge(m.confidence)}</div>
         <div class="sub">${fmtDate(m.startedAt)} · ${(m.distance / 1000).toFixed(2)}km · ${fmtTime(m.duration)}${m.note ? ' · ' + esc(m.note) : ''}</div>
       </div>
       <div class="score">${m.overall != null ? m.overall.toFixed(0) : '—'}</div>
@@ -266,7 +274,7 @@ function toggleSelect(id) {
     if (state.selected.size >= 2) { toast('最多选两条'); return; }
     // 同路线校验
     const others = [...state.selected].map(sid => state.metas.find(x => x.id === sid)).filter(Boolean);
-    if (others.length && others[0].route !== m.route) { toast('请选择同一条路线的两条记录'); return; }
+    if (others.length && others[0].routeBase !== m.routeBase) { toast('请选择同一条路线（基础名相同）的两条记录'); return; }
     state.selected.add(id);
   }
   renderHistory();
@@ -562,7 +570,7 @@ async function renderTrend() {
   const metas = state.metas;
   const groups = new Map();
   for (const m of metas) {
-    const k = m.driver + '||' + m.route;
+    const k = m.driverBase + '||' + m.routeBase;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
@@ -586,7 +594,7 @@ async function renderTrend() {
     const first = points[0].overall;
     const delta = latest - first;
     return `<div class="card">
-      <div class="trend-head"><span class="t">${esc(arr[0].driver)} · ${esc(arr[0].route)}</span><span class="trend-latest">${latest.toFixed(1)}</span></div>
+      <div class="trend-head"><span class="t">${esc(arr[0].driverBase)} · ${esc(arr[0].routeBase)}</span><span class="trend-latest">${latest.toFixed(1)}</span></div>
       <div class="trend-sub">${arr.length} 次记录 · 较首次 ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} 分 · 最新 ${fmtDate(arr[arr.length - 1].startedAt)}</div>
       <canvas id="trend-${gi}"></canvas>
       <div class="legend" id="trend-legend-${gi}"></div>
@@ -611,6 +619,131 @@ async function clearDemo() {
   if (state.page === 'trend') renderTrend();
   if (state.page === 'history') renderHistory();
   toast(`已清除 ${demos.length} 条演示数据`);
+}
+
+// ---------------- 司机画像 ----------------
+const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+const analysisCache = new Map();
+async function analyzeDriverSessions(driverBase) {
+  const all = await store.getAllSessions();
+  const sessions = all.filter(s => (s.driverBase || baseName(s.driver)) === driverBase);
+  const runs = [];
+  for (const s of sessions) {
+    let r = analysisCache.get(s.id);
+    if (!r) { r = analyzeSession(s, state.weights); if (!r.error) analysisCache.set(s.id, r); }
+    if (r && !r.error) runs.push({ session: s, result: r.result, quality: r.quality });
+  }
+  return runs;
+}
+
+async function renderProfile() {
+  const groups = new Map();
+  for (const m of state.metas) { const k = m.driverBase; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+  const entries = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  const box = $('#profile-list');
+  $('#btn-profile-compare').classList.toggle('hidden', state.profileSelected.size !== 2);
+  if (!entries.length) { box.innerHTML = '<div class="card"><div class="empty">还没有记录。载入演示数据或先去记录。</div></div>'; $('#profile-detail').innerHTML = ''; return; }
+  const w = normalizeWeights(state.weights);
+  box.innerHTML = entries.map(([driver, arr]) => {
+    const totalKm = arr.reduce((s, m) => s + (m.distance || 0), 0) / 1000;
+    const avg = DIMENSIONS.reduce((s, d) => s + mean(arr.map(m => (m.scores?.[d.key] || 0))) * w[d.key], 0);
+    const sel = state.profileSelected.has(driver);
+    return `<div class="card profile-card ${sel ? 'selected' : ''}">
+      <div class="profile-head">
+        <label class="check-line"><input type="checkbox" class="pf-check" data-driver="${esc(driver)}" ${sel ? 'checked' : ''}/> <span class="pf-name">${esc(driver)}</span></label>
+        <span class="trend-latest">${avg.toFixed(1)}</span>
+      </div>
+      <div class="trend-sub">${arr.length} 次记录 · ${totalKm.toFixed(1)} km</div>
+      <button class="btn small pf-view" data-driver="${esc(driver)}">查看画像</button>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.pf-view').forEach(b => b.addEventListener('click', () => renderProfileDetail(b.dataset.driver)));
+  box.querySelectorAll('.pf-check').forEach(c => c.addEventListener('change', () => {
+    const d = c.dataset.driver;
+    if (c.checked) {
+      if (state.profileSelected.size >= 2) { toast('最多选两位司机'); c.checked = false; return; }
+      state.profileSelected.add(d);
+    } else state.profileSelected.delete(d);
+    $('#btn-profile-compare').classList.toggle('hidden', state.profileSelected.size !== 2);
+    c.closest('.profile-card').classList.toggle('selected', c.checked);
+  }));
+}
+
+async function renderProfileDetail(driver) {
+  const box = $('#profile-detail');
+  box.innerHTML = '<div class="card"><div class="empty">分析中…</div></div>';
+  const runs = await analyzeDriverSessions(driver);
+  if (!runs.length) { box.innerHTML = '<div class="card"><div class="empty">无可用记录</div></div>'; return; }
+  const p = buildProfile(driver, runs, state.weights);
+  const dimRows = DIMENSIONS.map(d => `<div class="dim-row"><div class="dim-name">${d.name}</div><div class="dim-bars"><div class="dim-bar a"><i style="width:${p.scores[d.key]}%"></i></div></div><div class="dim-nums">${p.scores[d.key].toFixed(0)}</div></div>`).join('');
+  const evRows = Object.keys(p.evCount).map(k => `<tr><td>${k}</td><td>${p.evCount[k]}</td><td>${p.eventsPerKm[k].toFixed(2)}</td></tr>`).join('') || '<tr><td colspan="3">无显著事件 👍</td></tr>';
+  box.innerHTML = `<div class="card">
+    <div class="verdict"><div class="winner">👤 ${esc(driver)}</div><div class="margin">${p.runs} 次记录 · ${p.totalKm.toFixed(1)} km · ${fmtTime(p.totalTime)} · 总分波动 σ=${p.consistencySD.toFixed(1)}</div></div>
+    <div class="vs-cards"><div class="vs-card a"><div class="name">平均总分</div><div class="total">${p.overall.toFixed(1)}</div><div class="meta">最佳 ${p.best.overall.toFixed(1)} / 最低 ${p.worst.overall.toFixed(1)}</div></div></div>
+    <canvas id="pf-radar"></canvas>
+    <div class="section-title">五维平均</div>${dimRows}
+    <div class="section-title">事件统计（累计 / 每公里）</div>
+    <table class="event-table"><tr><th>类型</th><th>次数</th><th>每km</th></tr>${evRows}</table>
+    <div class="section-title">改进建议</div>${p.suggestions.map(s => `<div class="sug"><span class="sug-dim tag-a">${s.dim}</span><span>${esc(s.tip)}</span></div>`).join('')}
+    <div class="section-title">历次总分趋势</div><canvas id="pf-trend"></canvas>
+  </div>`;
+  requestAnimationFrame(() => {
+    drawRadar($('#pf-radar'), DIMENSIONS.map(d => d.name), [{ name: driver, color: COLORS.A, values: DIMENSIONS.map(d => p.scores[d.key]) }]);
+    drawTrend($('#pf-trend'), p.perRun.map(r => ({ label: fmtDate(r.startedAt), scores: r.scores, overall: r.overall })));
+  });
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function renderProfileCompare() {
+  const [da, db] = [...state.profileSelected];
+  const box = $('#profile-detail');
+  box.innerHTML = '<div class="card"><div class="empty">分析中…</div></div>';
+  const [ra, rb] = await Promise.all([analyzeDriverSessions(da), analyzeDriverSessions(db)]);
+  if (!ra.length || !rb.length) { toast('所选司机需有记录'); return; }
+  const pa = buildProfile(da, ra, state.weights), pb = buildProfile(db, rb, state.weights);
+  const cmp = compareProfiles(pa, pb);
+  const winName = cmp.winner === 'A' ? da : db;
+  const tug = cmp.dims.map(({ d, w, a, b }) => {
+    const ap = a / (a + b || 1) * 100, delta = Math.abs(a - b).toFixed(0);
+    return `<div class="dim-row"><div class="dim-name">${d.name}</div><div class="tug"><div class="tug-a" style="width:${ap.toFixed(1)}%"><span>${a.toFixed(0)}</span></div><div class="tug-b" style="width:${(100 - ap).toFixed(1)}%"><span>${b.toFixed(0)}</span></div></div><div class="dim-delta ${w === 'A' ? 'da' : 'db'}">+${delta}</div></div>`;
+  }).join('');
+  const sug = p => p.suggestions.map(s => `<div class="sug"><span class="sug-dim ${p === pa ? 'tag-a' : 'tag-b'}">${s.dim}</span><span>${esc(s.tip)}</span></div>`).join('');
+  box.innerHTML = `<div class="card">
+    <div class="verdict"><div class="winner">🏆 ${esc(winName)} 画像综合更优</div><div class="margin">领先 ${cmp.margin.toFixed(1)} 分 · ${esc(da)} ${pa.runs}次 vs ${esc(db)} ${pb.runs}次</div></div>
+    <div class="vs-cards">
+      <div class="vs-card a ${cmp.winner === 'A' ? 'win' : ''}"><div class="name tag-a">${esc(da)}</div><div class="total">${pa.overall.toFixed(1)}</div><div class="meta">${pa.totalKm.toFixed(1)}km · σ${pa.consistencySD.toFixed(1)}</div></div>
+      <div class="vs-card b ${cmp.winner === 'B' ? 'win' : ''}"><div class="name tag-b">${esc(db)}</div><div class="total">${pb.overall.toFixed(1)}</div><div class="meta">${pb.totalKm.toFixed(1)}km · σ${pb.consistencySD.toFixed(1)}</div></div>
+    </div>
+    <canvas id="pfc-radar"></canvas><div class="legend" id="pfc-legend"></div>
+    <div class="section-title">五维平均对比 <span class="st-sub">左蓝 ${esc(da)} · 右橙 ${esc(db)}</span></div>${tug}
+    <div class="section-title">改进建议</div>
+    <div class="ev-head"><span class="tag-a">${esc(da)}</span></div>${sug(pa)}
+    <div class="ev-head"><span class="tag-b">${esc(db)}</span></div>${sug(pb)}
+  </div>`;
+  requestAnimationFrame(() => {
+    drawRadar($('#pfc-radar'), DIMENSIONS.map(d => d.name), [
+      { name: da, color: COLORS.A, values: DIMENSIONS.map(d => pa.scores[d.key]) },
+      { name: db, color: COLORS.B, values: DIMENSIONS.map(d => pb.scores[d.key]) },
+    ]);
+    drawLegend($('#pfc-legend'), [{ name: da, color: COLORS.A }, { name: db, color: COLORS.B }]);
+  });
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function doDemoProfile() {
+  toast('正在生成画像演示数据…', 6000);
+  await new Promise(r => setTimeout(r, 40));
+  const sessions = [...makeDemoSessions(), ...makeDemoTrend()];
+  for (const s of sessions) {
+    const r = analyzeSession(s, state.weights);
+    if (r.error) continue;
+    s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores, driverBase: s.driverBase, routeBase: s.routeBase };
+    await store.putSession(s);
+  }
+  analysisCache.clear();
+  await refreshMeta();
+  renderProfile();
+  toast('画像演示数据已载入（演示·平顺 6 次 / 演示·激进 1 次）', 4000);
 }
 
 // ---------------- 设置 ----------------
@@ -741,8 +874,8 @@ async function doPull() {
 async function init() {
   const s = store.loadSettings();
   if (s.weights) state.weights = { ...DEFAULT_WEIGHTS, ...s.weights };
-  $('#in-driver').value = tsName('司机');                 // 每次给不重复的时间戳默认司机名
-  $('#in-route').value = s.lastRoute || tsName('路线');    // 路线沿用上一次，便于同路线对比
+  $('#in-driver').value = s.lastDriverBase || '';        // 留空则记录时用 司机-时间戳
+  $('#in-route').value = s.lastRouteBase || '';          // 留空则记录时用 线路-时间戳
   $('#version-stamp').textContent = `v${APP_VERSION} · ${BUILD_DATE}`;
   document.title = APP_NAME;
 
@@ -753,6 +886,8 @@ async function init() {
   initGitHub();
   $('#btn-demo-compare').addEventListener('click', doDemoCompare);
   $('#btn-demo-trend').addEventListener('click', doDemoTrend);
+  $('#btn-demo-profile').addEventListener('click', doDemoProfile);
+  $('#btn-profile-compare').addEventListener('click', renderProfileCompare);
   $('#btn-clear-demo').addEventListener('click', clearDemo);
   await refreshMeta();
 
