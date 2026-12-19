@@ -1,6 +1,11 @@
 // sensors.js — 传感器采集与实时记录（GPS + 加速度计 + 陀螺仪，屏幕常亮）
 import { Aligner, BumpMeter } from './analysis.js';
 
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => Math.sqrt(dot(a, a));
+const normalize = a => { const n = norm(a); return n > 1e-9 ? [a[0] / n, a[1] / n, a[2] / n] : [0, 0, 0]; };
+
 const hasMotion = typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
 const hasGeo = typeof navigator !== 'undefined' && 'geolocation' in navigator;
 
@@ -33,7 +38,7 @@ export class Recorder {
     this.t0 = 0; this.aligner = new Aligner();
     this.watchId = null; this.wakeLock = null;
     this.lastSpeed = 0; this.lastSpeedT = 0; this.dvdt = 0;
-    this.speedKmh = 0; this.aLon = 0; this.aLat = 0; this.aVert = 0; this.bump = 0;
+    this.speedKmh = 0; this.aLon = 0; this.aLat = 0; this.aVert = 0; this.bump = 0; this.provisional = true;
     this.bumpMeter = new BumpMeter(50); this.trail = [];
     this.state = 'idle'; // idle | static | aligning | ready
     this.events = 0; this.lastEventT = 0;
@@ -112,10 +117,21 @@ export class Recorder {
     const dt = e.interval ? e.interval / 1000 : 0.02;
     const res = this.aligner.push([a.x, a.y, a.z], [rx * Math.PI / 180, ry * Math.PI / 180, rz * Math.PI / 180], this.lastSpeed, this.dvdt, dt);
     if (res) {
-      this.aLon = isFinite(res.aLon) ? res.aLon : 0;
-      this.aLat = isFinite(res.aLat) ? res.aLat : 0;
       this.aVert = isFinite(res.vert) ? res.vert : 0;
       this.bump = this.bumpMeter.push(res.vert, dt);
+      if (isFinite(res.aLon)) {
+        // 车头方向已标定：用车体坐标（纵向=油门/刹车，横向=拐弯）
+        this.aLon = res.aLon; this.aLat = res.aLat; this.provisional = false;
+      } else if (res.h && res.u) {
+        // 标定前：用重力定义的水平面临时坐标，晃动手机也有实时反应
+        const u = res.u;
+        const ref = Math.abs(u[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+        const e1 = normalize(cross(u, ref));
+        const e2 = cross(u, e1);
+        this.aLon = dot(res.h, e1); this.aLat = dot(res.h, e2); this.provisional = true;
+      } else {
+        this.aLon = 0; this.aLat = 0; this.provisional = true;
+      }
       // G 值球轨迹（最近 80 点）
       this.trail.push({ lon: this.aLon, lat: this.aLat });
       if (this.trail.length > 80) this.trail.shift();
@@ -139,7 +155,7 @@ export class Recorder {
       state: this.state,
       elapsed: this.recording ? (performance.now() - this.t0) / 1000 : 0,
       speedKmh: this.speedKmh,
-      aLon: this.aLon, aLat: this.aLat, aVert: this.aVert, bump: this.bump, trail: this.trail,
+      aLon: this.aLon, aLat: this.aLat, aVert: this.aVert, bump: this.bump, trail: this.trail, provisional: this.provisional,
       motionCount: this.motion.length, gpsCount: this.gpsCount,
       events: this.events,
       forwardConf: this.aligner.conf,

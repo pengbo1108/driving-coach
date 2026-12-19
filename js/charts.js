@@ -1,4 +1,5 @@
-// charts.js — 纯 Canvas 图表（雷达图 / 分段热力条 / 速度-距离曲线），无外部依赖
+// charts.js — 纯 Canvas 图表（雷达图 / 分段热力条 / 速度-距离曲线 / G值球 / 轨迹地图），无外部依赖
+import { BIN_M } from './analysis.js';
 const COLORS = { A: '#4fc3f7', B: '#ffb74d', tie: '#37474f', grid: '#263238', text: '#b0bec5', accent: '#80cbc4' };
 
 function setup(canvas, cssW, cssH) {
@@ -127,7 +128,7 @@ export function drawGBall(canvas, { lon = 0, lat = 0, trail = [], maxG = 1.2 }) 
   const cw = canvas.clientWidth || 240;
   const size = Math.max(180, Math.min(cw, 240));
   const { ctx, w, h } = setup(canvas, size, size);
-  const cx = w / 2, cy = h / 2, R = size / 2 - 30;   // 留 30px 边距给轴标签
+  const cx = w / 2, cy = h / 2, R = size / 2 - 40;   // 留 40px 边距给轴标签，避免与点/读数重叠
   const g = 9.80665, scale = R / (maxG * g);
   const X = aLat => cx + (-aLat) * scale;   // 左转为正 → 屏幕左侧
   const Y = aLon => cy + (-aLon) * scale;   // 加速为正 → 屏幕上方
@@ -149,10 +150,10 @@ export function drawGBall(canvas, { lon = 0, lat = 0, trail = [], maxG = 1.2 }) 
   // 轴标签（四周留白，互不重叠）
   ctx.fillStyle = '#7d94a8'; ctx.font = '11px system-ui, sans-serif'; ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.fillText('加速', cx, cy - R - 16);
-  ctx.fillText('刹车', cx, cy + R + 16);
-  ctx.textAlign = 'right'; ctx.fillText('左弯', cx - R - 6, cy);
-  ctx.textAlign = 'left'; ctx.fillText('右弯', cx + R + 6, cy);
+  ctx.fillText('加速', cx, cy - R - 22);
+  ctx.fillText('刹车', cx, cy + R + 22);
+  ctx.textAlign = 'right'; ctx.fillText('左弯', cx - R - 8, cy);
+  ctx.textAlign = 'left'; ctx.fillText('右弯', cx + R + 8, cy);
   // 尾迹
   if (trail.length > 1) {
     for (let i = 1; i < trail.length; i++) {
@@ -164,10 +165,11 @@ export function drawGBall(canvas, { lon = 0, lat = 0, trail = [], maxG = 1.2 }) 
       ctx.lineWidth = 1 + a * 2; ctx.stroke();
     }
   }
-  // 当前点
+  // 当前点（限幅在环内，避免压住轴标签）
   const mag = Math.sqrt(lon * lon + lat * lat) / g;
   const color = mag < 0.3 ? '#66bb6a' : mag < 0.6 ? '#ffd54f' : mag < 0.9 ? '#ffa726' : '#ef5350';
-  const px = X(lat), py = Y(lon);
+  const cl = Math.min(1, (maxG * g) / (Math.sqrt(lon * lon + lat * lat) || 1));
+  const px = X(lat * cl), py = Y(lon * cl);
   ctx.beginPath(); ctx.arc(px, py, 12, 0, 2 * Math.PI); ctx.fillStyle = color + '33'; ctx.fill();
   ctx.beginPath(); ctx.arc(px, py, 7, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
   ctx.strokeStyle = '#0d1b2a'; ctx.lineWidth = 2; ctx.stroke();
@@ -175,6 +177,82 @@ export function drawGBall(canvas, { lon = 0, lat = 0, trail = [], maxG = 1.2 }) 
   ctx.fillStyle = color; ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   ctx.fillText(`${mag.toFixed(2)}g`, 6, 5);
+}
+
+// 自绘 GPS 轨迹对比地图：叠加两位司机真实轨迹，共同路段加粗并按胜负着色，偏离段淡化
+export function drawRouteMap(canvas, { seriesA, seriesB, matched, off }) {
+  const cssW = canvas.clientWidth || 320, cssH = Math.round(cssW * 0.72);
+  const { ctx, w, h } = setup(canvas, cssW, cssH);
+  const pad = 26;
+  ctx.fillStyle = '#0f1e30'; ctx.fillRect(0, 0, w, h);
+  const pts = [];
+  const collect = s => { for (let i = 0; i < s.n; i++) if (s.valid[i] && isFinite(s.lat[i]) && isFinite(s.lon[i])) pts.push([s.lat[i], s.lon[i]]); };
+  collect(seriesA); collect(seriesB);
+  if (pts.length < 2) {
+    ctx.fillStyle = '#8fa3b8'; ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('无足够 GPS 轨迹', w / 2, h / 2); return;
+  }
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const [la, lo] of pts) { minLat = Math.min(minLat, la); maxLat = Math.max(maxLat, la); minLon = Math.min(minLon, lo); maxLon = Math.max(maxLon, lo); }
+  const k = Math.cos((minLat + maxLat) / 2 * Math.PI / 180);
+  const minX = minLon * k, maxX = maxLon * k, minY = minLat, maxY = maxLat;
+  const spanX = Math.max(maxX - minX, 1e-6), spanY = Math.max(maxY - minY, 1e-6);
+  const plotW = w - 2 * pad, plotH = h - 2 * pad;
+  const scale = Math.min(plotW / spanX, plotH / spanY);
+  const ox = pad + (plotW - spanX * scale) / 2, oy = pad + (plotH - spanY * scale) / 2;
+  const PX = lo => ox + (lo * k - minX) * scale;
+  const PY = la => h - oy - (la - minY) * scale;
+  // 网格
+  ctx.strokeStyle = '#16273d'; ctx.lineWidth = 1;
+  for (let g = 0; g <= 4; g++) {
+    const x = pad + plotW * g / 4, y = pad + plotH * g / 4;
+    ctx.beginPath(); ctx.moveTo(x, pad); ctx.lineTo(x, h - pad); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+  }
+  const matchedA = new Set(matched.map(m => m.b));
+  const matchedB = new Set(matched.map(m => (m.bB != null ? m.bB : m.b + off)));
+  const winByB = new Map(matched.map(m => [m.b, m.winner]));
+  const drawPath = (s, matchedSet, baseColor, matchedPass) => {
+    for (let i = 1; i < s.n; i++) {
+      if (!s.valid[i] || !s.valid[i - 1] || !isFinite(s.lat[i]) || !isFinite(s.lat[i - 1])) continue;
+      const inM = matchedSet.has(Math.floor(s.dist[i] / BIN_M));
+      if (matchedPass ? !inM : inM) continue;
+      ctx.beginPath();
+      ctx.moveTo(PX(s.lon[i - 1]), PY(s.lat[i - 1]));
+      ctx.lineTo(PX(s.lon[i]), PY(s.lat[i]));
+      if (matchedPass) {
+        const wn = winByB.get(Math.floor(s.dist[i] / BIN_M));
+        ctx.strokeStyle = wn === 'A' ? COLORS.A : wn === 'B' ? COLORS.B : '#90a4ae';
+        ctx.lineWidth = 4; ctx.globalAlpha = 0.95;
+      } else { ctx.strokeStyle = baseColor; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.3; }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  };
+  drawPath(seriesA, matchedA, COLORS.A, false);
+  drawPath(seriesB, matchedB, COLORS.B, false);
+  drawPath(seriesA, matchedA, COLORS.A, true); // 共同路段加粗着色置顶
+  // 起点/终点标记（A 轨迹）
+  let fi = -1, li = -1;
+  for (let i = 0; i < seriesA.n; i++) if (seriesA.valid[i] && isFinite(seriesA.lat[i])) { if (fi < 0) fi = i; li = i; }
+  const marker = (x, y, color, label) => {
+    ctx.beginPath(); ctx.arc(x, y, 6, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = '#0d1b2a'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#e0e6ed'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(label, x, y - 10);
+  };
+  if (fi >= 0) marker(PX(seriesA.lon[fi]), PY(seriesA.lat[fi]), '#66bb6a', '起');
+  if (li >= 0) marker(PX(seriesA.lon[li]), PY(seriesA.lat[li]), '#ef5350', '终');
+  // 指北
+  ctx.fillStyle = '#b0bec5'; ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText('N ↑', w - 8, 16);
+  // 比例尺
+  const mPerPx = 111320 / scale;
+  let barM = 50; for (const c of [50, 100, 200, 500, 1000, 2000, 5000]) if (c / mPerPx <= plotW * 0.4) barM = c;
+  const barPx = barM / mPerPx, bx = pad, by = h - 10;
+  ctx.strokeStyle = '#b0bec5'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + barPx, by); ctx.stroke();
+  ctx.fillStyle = '#b0bec5'; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(barM >= 1000 ? (barM / 1000) + 'km' : barM + 'm', bx, by - 4);
 }
 
 export { COLORS };

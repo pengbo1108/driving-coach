@@ -18,6 +18,7 @@
 
 export const FS = 20;            // 分析重采样频率 Hz
 export const BIN_M = 10;         // 路线对齐距离箱（米）
+export const GEO_TOL_M = 45;     // 共同路段地理邻近阈值（米）：超过视为不同道路，不参与对比
 export const G0 = 9.80665;
 
 export const DIMENSIONS = [
@@ -278,7 +279,7 @@ export function preprocess(session) {
     cumDist.push(cumDist[i - 1] + d);
   }
   const { out: gGrid } = resample(gT, gps.map((r, i) => [
-    isFinite(speedSrc[i]) ? speedSrc[i] : 0, cumDist[i], r[5] == null ? 30 : r[5],
+    isFinite(speedSrc[i]) ? speedSrc[i] : 0, cumDist[i], r[5] == null ? 30 : r[5], r[1], r[2],
   ]), grid, 3.0);
   const speed = movingAvg(gGrid.map(r => r[0]), FS * 1.5);       // ~1.5s 平滑
   let dist = gGrid.map(r => r[1]);
@@ -364,20 +365,20 @@ export function preprocess(session) {
     (quality.gapRatio > 0.25 || quality.forwardConf < 0.3 || quality.duration < 60 || quality.distance < 300) ? 'low' :
     (quality.gapRatio > 0.1 || quality.forwardConf < 0.55 || quality.mountChanges > 0 || quality.gpsAccMedian > 25) ? 'medium' : 'high';
 
-  const series = { fs: FS, n, t: grid, speed, speedStop, dist, gpsAcc, aLon: aLonS, aLonCausal, aLat: aLatS, aVert, yaw, jerkLon, jerkLat, vib, valid, inStop, stops, quality, f: aligner.f, u: aligner.u0 };
+  const series = { fs: FS, n, t: grid, speed, speedStop, dist, gpsAcc, lat: gGrid.map(r => r[3]), lon: gGrid.map(r => r[4]), aLon: aLonS, aLonCausal, aLat: aLatS, aVert, yaw, jerkLon, jerkLat, vib, valid, inStop, stops, quality, f: aligner.f, u: aligner.u0 };
   series.bins = buildBins(series);
   return { series };
 }
 
 // ---------------- 距离分箱 ----------------
 function buildBins(series) {
-  const { n, dist, speed, jerkLon, jerkLat, aLat, valid, inStop } = series;
+  const { n, dist, speed, jerkLon, jerkLat, aLat, valid, inStop, lat, lon } = series;
   const bins = new Map();
   for (let i = 0; i < n; i++) {
     if (!valid[i]) continue;
     const b = Math.floor(dist[i] / BIN_M);
     let o = bins.get(b);
-    if (!o) { o = { b, n: 0, movN: 0, stopN: 0, jerk2: 0, latPeak: 0, hard: 0, speedSum: 0, speed2: 0 }; bins.set(b, o); }
+    if (!o) { o = { b, n: 0, movN: 0, stopN: 0, jerk2: 0, latPeak: 0, hard: 0, speedSum: 0, speed2: 0, latSum: 0, lonSum: 0 }; bins.set(b, o); }
     o.n++;
     const moving = !inStop[i] && speed[i] > 1.5;
     if (inStop[i]) o.stopN++;
@@ -388,12 +389,15 @@ function buildBins(series) {
       o.latPeak = Math.max(o.latPeak, Math.abs(aLat[i] || 0));
       if (series.aLon[i] < THRESHOLDS.hardBrake || series.aLon[i] > THRESHOLDS.hardAccel || Math.abs(aLat[i]) > THRESHOLDS.hardLat) o.hard++;
       o.speedSum += speed[i]; o.speed2 += speed[i] ** 2;
+      if (isFinite(lat[i]) && isFinite(lon[i])) { o.latSum += lat[i]; o.lonSum += lon[i]; }
     }
   }
   for (const o of bins.values()) {
     o.jerkRMS = o.movN ? Math.sqrt(o.jerk2 / o.movN) : 0;
     o.meanSpeed = o.movN ? o.speedSum / o.movN : 0;
     o.movCov = o.n ? o.movN / o.n : 0;
+    o.meanLat = o.movN ? o.latSum / o.movN : NaN;
+    o.meanLon = o.movN ? o.lonSum / o.movN : NaN;
     o.cost = o.jerkRMS + 0.7 * o.latPeak + 2.0 * o.hard; // 越小越好
   }
   return bins;
@@ -679,34 +683,28 @@ export function compareSessions(sessionA, sessionB, weights, allSessions) {
   if (pb.error) return { error: '记录 B：' + pb.error };
   const A = pa.series, B = pb.series;
 
-  // 起点偏移搜索 ±100m：最大化共同行驶覆盖
-  let best = { off: 0, score: -1 };
-  for (let off = -10; off <= 10; off++) {
-    let s = 0;
-    for (const [b, oa] of A.bins) {
-      const ob = B.bins.get(b + off);
-      if (ob) s += Math.min(oa.movN, ob.movN);
-    }
-    if (s > best.score) best = { off, score: s };
+  // 地理最近邻匹配：按真实位置把靠近的路段配成“共同路段”，抗里程漂移/不同起点，聚焦一致路线
+  const aBins = [...A.bins.values()].filter(o => o.movN >= 3 && isFinite(o.meanLat));
+  const bBins = [...B.bins.values()].filter(o => o.movN >= 3 && isFinite(o.meanLat));
+  const pairs = [];
+  for (const oa of aBins) for (const ob of bBins) {
+    const d = haversine(oa.meanLat, oa.meanLon, ob.meanLat, ob.meanLon);
+    if (d <= GEO_TOL_M) pairs.push({ oa, ob, d });
   }
-  const off = best.off;
-  const matched = [], stopDiff = [];
-  let movBinsA = 0, movBinsB = 0;
-  for (const [b, oa] of A.bins) if (oa.movN >= 3) movBinsA++;
-  for (const [b, ob] of B.bins) if (ob.movN >= 3) movBinsB++;
-  for (const [b, oa] of A.bins) {
-    const ob = B.bins.get(b + off);
-    if (!ob) continue;
-    if (oa.movN >= 3 && ob.movN >= 3) {
-      const rel = oa.cost - ob.cost;
-      const tie = Math.abs(rel) < 0.15 * Math.max(oa.cost, ob.cost, 0.3);
-      matched.push({ b, dist: b * BIN_M, costA: oa.cost, costB: ob.cost, winner: tie ? 0 : (rel < 0 ? 'A' : 'B'), speedA: oa.meanSpeed, speedB: ob.meanSpeed });
-    } else if (oa.stopN > 0 || ob.stopN > 0) {
-      stopDiff.push({ b, dist: b * BIN_M, stopA: oa.stopN > 0, stopB: ob.stopN > 0 });
-    }
+  pairs.sort((x, y) => x.d - y.d);
+  const usedA = new Set(), usedB = new Set(), matched = [];
+  for (const p of pairs) {
+    if (usedA.has(p.oa.b) || usedB.has(p.ob.b)) continue;
+    usedA.add(p.oa.b); usedB.add(p.ob.b);
+    const rel = p.oa.cost - p.ob.cost;
+    const tie = Math.abs(rel) < 0.15 * Math.max(p.oa.cost, p.ob.cost, 0.3);
+    matched.push({ b: p.oa.b, bA: p.oa.b, bB: p.ob.b, dist: p.oa.b * BIN_M, costA: p.oa.cost, costB: p.ob.cost, winner: tie ? 0 : (rel < 0 ? 'A' : 'B'), speedA: p.oa.meanSpeed, speedB: p.ob.meanSpeed, geoDist: p.d });
   }
-  const matchedSetA = new Set(matched.map(m => m.b));
-  const matchedSetB = new Set(matched.map(m => m.b + off));
+  matched.sort((x, y) => x.b - y.b);
+  const off = matched.length ? Math.round(percentile(matched.map(m => m.bB - m.bA), 0.5)) : 0;
+  const stopBins = [...A.bins.values()].filter(o => o.stopN > 0).length + [...B.bins.values()].filter(o => o.stopN > 0).length;
+  const matchedSetA = new Set(matched.map(m => m.bA));
+  const matchedSetB = new Set(matched.map(m => m.bB));
   const maskA = A.dist.map((d, i) => A.valid[i] && matchedSetA.has(Math.floor(d / BIN_M)));
   const maskB = B.dist.map((d, i) => B.valid[i] && matchedSetB.has(Math.floor(d / BIN_M)));
   const resA = computeMetrics(A, maskA, weights);
@@ -733,9 +731,7 @@ export function compareSessions(sessionA, sessionB, weights, allSessions) {
   resA.overall = DIMENSIONS.reduce((s, d) => s + resA.scores[d.key] * w[d.key], 0);
   resB.overall = DIMENSIONS.reduce((s, d) => s + resB.scores[d.key] * w[d.key], 0);
 
-  const unionBins = new Set([...A.bins.keys()].map(b => b)).size +
-    [...B.bins.keys()].filter(b => !A.bins.has(b - off)).length;
-  const overlapPct = unionBins ? 100 * matched.length / unionBins : 0;
+  const overlapPct = Math.max(aBins.length, bBins.length) ? 100 * matched.length / Math.max(aBins.length, bBins.length) : 0;
   const winsA = matched.filter(m => m.winner === 'A').length;
   const winsB = matched.filter(m => m.winner === 'B').length;
 
@@ -743,7 +739,7 @@ export function compareSessions(sessionA, sessionB, weights, allSessions) {
     offsetM: off * BIN_M,
     overlapPct,
     matchedKm: matched.length * BIN_M / 1000,
-    stopBins: stopDiff.length,
+    stopBins,
     durationA: A.quality.duration, durationB: B.quality.duration,
     distanceA: A.quality.distance, distanceB: B.quality.distance,
     confidenceA: A.quality.confidence, confidenceB: B.quality.confidence,

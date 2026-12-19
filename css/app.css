@@ -52,12 +52,15 @@ input:focus, select:focus { border-color: var(--accent); }
 .gball-block { display: flex; justify-content: center; margin-bottom: 12px; }
 .gball-block canvas { width: 100%; max-width: 240px; height: auto; }
 .xyz-row { display: flex; gap: 8px; margin-bottom: 12px; }
-.xyz { flex: 1; min-width: 0; background: var(--card2); border-radius: 10px; padding: 10px 4px; text-align: center; }
-.xyz span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.xyz b { display: block; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; margin: 2px 0; }
+.xyz { flex: 1; min-width: 0; background: var(--card2); border-radius: 12px; padding: 12px 4px 10px; text-align: center; border-top: 3px solid var(--line); box-shadow: 0 2px 8px #0003; }
+.xyz.x { border-top-color: var(--accent2); } .xyz.y { border-top-color: var(--accent); } .xyz.z { border-top-color: var(--warn); }
+.xyz span { display: block; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.xyz.x span { color: var(--accent2); } .xyz.y span { color: var(--accent); } .xyz.z span { color: var(--warn); }
+.xyz b { display: block; font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 3px 0; }
 .xyz i { font-size: 10px; color: var(--muted); font-style: normal; }
 .xyz.x b { color: var(--accent2); } .xyz.y b { color: var(--accent); } .xyz.z b { color: var(--warn); }
-@media (max-width: 360px) { .xyz b { font-size: 20px; } .xyz span { font-size: 10px; } }
+.gball-note { text-align: center; font-size: 11px; color: var(--warn); margin: -4px 0 10px; }
+@media (max-width: 360px) { .xyz b { font-size: 24px; } .xyz span { font-size: 11px; } }
 .bump-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
 .bump-bar { flex: 1; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
 .bump-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #66bb6a, #ffd54f, #ef5350); transition: width .2s; }

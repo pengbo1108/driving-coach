@@ -111,6 +111,7 @@ check('对比页激活', $('#page-compare').classList.contains('active'));
 check('报告容器可见', !$('#compare-report').classList.contains('hidden'));
 const report = $('#compare-report');
 check('含雷达图 canvas', !!report.querySelector('#radar'));
+check('含轨迹地图 canvas', !!report.querySelector('#routemap'));
 check('含热力图 canvas', !!report.querySelector('#heatmap'));
 check('含速度曲线 canvas', !!report.querySelector('#speedprofile'));
 check('含五维得分行', report.querySelectorAll('.dim-row').length === 5, `实际 ${report.querySelectorAll('.dim-row').length}`);

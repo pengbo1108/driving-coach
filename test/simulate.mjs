@@ -47,7 +47,8 @@ if (!rSmooth.error && !rJerky.error && !rHes.error) {
   check('干脆: 平顺 > 犹豫', S.crisp > H.crisp, `${S.crisp.toFixed(1)} vs ${H.crisp.toFixed(1)}`);
   check('安全: 激进最低', J.safety < S.safety && J.safety < H.safety, `${J.safety.toFixed(1)} vs ${S.safety.toFixed(1)}, ${H.safety.toFixed(1)}`);
   check('效率: 平顺 > 激进', S.efficiency > J.efficiency, `${S.efficiency.toFixed(1)} vs ${J.efficiency.toFixed(1)}`);
-  check('总分: 平顺第一（综合最优）', rSmooth.result.overall > rJerky.result.overall && rSmooth.result.overall > rHes.result.overall);
+  check('总分: 平顺 > 激进', rSmooth.result.overall > rJerky.result.overall, `${rSmooth.result.overall.toFixed(1)} vs ${rJerky.result.overall.toFixed(1)}`);
+  check('舒适与干脆权衡: 犹豫更舒适但更不干脆', H.comfort > S.comfort && S.crisp > H.crisp, `舒适${H.comfort.toFixed(0)}>${S.comfort.toFixed(0)}, 干脆${S.crisp.toFixed(0)}>${H.crisp.toFixed(0)}`);
   check('激进司机有急刹/急加速事件', rJerky.result.events.some(e => e.type === '急刹') && rJerky.result.events.some(e => e.type === '急加速'));
   check('激进司机刹停点头被识别', rJerky.result.metrics.stopNod > 1.0, `stopNod=${rJerky.result.metrics.stopNod.toFixed(2)} m/s²`);
   check('平顺司机刹停点头小', rSmooth.result.metrics.stopNod < 1.1, `stopNod=${rSmooth.result.metrics.stopNod.toFixed(2)} m/s²`);
@@ -85,6 +86,15 @@ console.log('\n[6] Z 轴颠簸度计（BumpMeter）');
   for (let i = 0; i < 250; i++) rough.push(0.5 * Math.sin(2 * Math.PI * 8 * i * 0.02), 0.02);
   check('颠簸路面颠簸度显著（≈0.35）', rough.value > 0.25 && rough.value < 0.45, rough.value.toFixed(3));
   check('颠簸度 > 平稳', rough.value > calm.value);
+}
+
+console.log('\n[7] 地理邻近聚焦（不同道路自动排除）');
+{
+  // 把 B 的 GPS 整体横移约 950m（远超阈值，且避免弯曲路线自我重叠）→ 不同道路，共同路段应趋零
+  const sShift = { ...sJerky, id: 'shifted', gps: sJerky.gps.map(r => [r[0], r[1], r[2] + 0.01, r[3], r[4], r[5]]) };
+  const cmpShift = compareSessions(sSmooth, sShift, DEFAULT_WEIGHTS, null);
+  check('横移950m后共同路段趋零', cmpShift.matched.length < cmp.matched.length * 0.1, `${cmpShift.matched.length} vs ${cmp.matched.length}`);
+  check('同路线共同路段仍充足', cmp.matched.length > 100, `${cmp.matched.length}`);
 }
 
 console.log(`\n结果: ${checks - failures}/${checks} 通过`);

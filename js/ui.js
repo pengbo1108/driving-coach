@@ -1,10 +1,10 @@
 // ui.js — 界面主控：记录 / 历史 / 对比报告 / 设置
-import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalizeWeights, THRESHOLDS } from './analysis.js';
+import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalizeWeights, THRESHOLDS, GEO_TOL_M } from './analysis.js';
 import { APP_VERSION, BUILD_DATE, APP_NAME } from './version.js';
 import * as store from './store.js';
 import * as github from './github.js';
 import { Recorder, sensorSupport, requestMotionPermission } from './sensors.js';
-import { drawRadar, drawHeatmap, drawSpeedProfile, drawLegend, drawGBall, COLORS } from './charts.js';
+import { drawRadar, drawHeatmap, drawSpeedProfile, drawLegend, drawGBall, drawRouteMap, COLORS } from './charts.js';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -115,6 +115,7 @@ function onLiveUpdate(d) {
   $('#bump-fill').style.width = bp + '%';
   $('#bump-label').textContent = d.bump < 0.15 ? '平稳' : d.bump < 0.35 ? '轻微' : d.bump < 0.6 ? '明显' : '颠簸';
   drawGBall($('#gball'), { lon: d.aLon, lat: d.aLat, trail: d.trail || [] });
+  $('#gball-note').classList.toggle('hidden', !d.provisional);
   $('#g-time').textContent = fmtTime(d.elapsed);
   $('#g-gps').textContent = d.gpsCount;
   $('#g-samples').textContent = d.motionCount;
@@ -380,6 +381,13 @@ function renderReport(rp) {
     </div>
 
     <div class="card">
+      <div class="section-title">路线轨迹对比 <span class="st-sub">共同路段加粗着色 · 偏离段淡化</span></div>
+      <canvas id="routemap"></canvas>
+      <div class="legend" id="route-legend"></div>
+      <p class="hint">基于真实 GPS 轨迹叠加。只有两条轨迹地理上靠近的路段才计入对比（阈值 ${GEO_TOL_M}m），不同道路自动排除。</p>
+    </div>
+
+    <div class="card">
       <div class="section-title">分段热力图 <span class="st-sub">谁在该路段更平顺</span></div>
       <canvas id="heatmap"></canvas>
       <div class="legend" id="heat-legend"></div>
@@ -413,6 +421,8 @@ function renderReport(rp) {
       { name: B.session.driver, color: COLORS.B, values: DIMENSIONS.map(d => sb[d.key]) },
     ]);
     drawLegend($('#radar-legend'), [{ name: A.session.driver, color: COLORS.A }, { name: B.session.driver, color: COLORS.B }]);
+    drawRouteMap($('#routemap'), { seriesA: A.series, seriesB: B.series, matched: rp.matched, off: rp.off });
+    drawLegend($('#route-legend'), [{ name: A.session.driver + ' 更优', color: COLORS.A }, { name: B.session.driver + ' 更优', color: COLORS.B }, { name: '相当', color: '#90a4ae' }]);
     drawHeatmap($('#heatmap'), rp.matched);
     drawLegend($('#heat-legend'), [{ name: A.session.driver + ' 更优', color: COLORS.A }, { name: B.session.driver + ' 更优', color: COLORS.B }, { name: '相当', color: COLORS.tie }]);
     drawSpeedProfile($('#speedprofile'), A.series, B.series, rp.off);
