@@ -1,8 +1,9 @@
-// sw.js — 离线缓存应用壳（仅安全上下文下注册）
-const CACHE = 'driving-coach-v3';
+// sw.js — 离线缓存应用壳（module 类型，缓存名自动跟随版本源）
+import { APP_VERSION } from './js/version.js';
+const CACHE = 'driving-coach-v' + APP_VERSION;
 const SHELL = [
   './', './index.html', './css/app.css',
-  './js/ui.js', './js/analysis.js', './js/store.js', './js/sensors.js', './js/charts.js', './js/github.js',
+  './js/ui.js', './js/analysis.js', './js/store.js', './js/sensors.js', './js/charts.js', './js/github.js', './js/version.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
 ];
 

@@ -1,5 +1,6 @@
 // ui.js — 界面主控：记录 / 历史 / 对比报告 / 设置
 import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalizeWeights, THRESHOLDS } from './analysis.js';
+import { APP_VERSION, BUILD_DATE, APP_NAME } from './version.js';
 import * as store from './store.js';
 import * as github from './github.js';
 import { Recorder, sensorSupport, requestMotionPermission } from './sensors.js';
@@ -452,6 +453,7 @@ function initSettings() {
     await store.clearAll(); state.selected.clear(); await refreshMeta(); toast('已清空');
   });
   $('#about-text').innerHTML = `
+    <p><b>版本：</b>v${APP_VERSION}（构建 ${BUILD_DATE}）。页面底部始终显示当前加载版本；若与最新版不符，请彻底关闭页面重开以刷新缓存。</p>
     <p><b>原理：</b>融合 GPS（1Hz 速度/位置）与加速度计+陀螺仪（约 50Hz）。用重力向量定“上”方向、用加速度与速度变化率的相关性定“车头”方向，因此<b>手机斜放/竖放/平放均可</b>，无需特定姿态，但记录中请勿移动手机。</p>
     <p><b>五维：</b>舒适（jerk 与刹停点头）、干脆（油门反复/点刹/出弯果断）、平稳安全（急刹急加速急弯）、效率（无谓加减速）、一致性（段间与多次记录波动）。</p>
     <p><b>公平对比：</b>两条记录按沿路线累计距离对齐（10m 分箱），只在共同行驶路段计分，红绿灯停车段尽量剔除。路况差异仍会影响结果，建议每位司机同路线多跑几次。</p>
@@ -551,6 +553,8 @@ async function init() {
   if (s.weights) state.weights = { ...DEFAULT_WEIGHTS, ...s.weights };
   $('#in-driver').value = tsName('司机');                 // 每次给不重复的时间戳默认司机名
   $('#in-route').value = s.lastRoute || tsName('路线');    // 路线沿用上一次，便于同路线对比
+  $('#version-stamp').textContent = `v${APP_VERSION} · ${BUILD_DATE}`;
+  document.title = APP_NAME;
 
   $$('.tab').forEach(t => t.addEventListener('click', () => showPage(t.dataset.page)));
   initRecord();
@@ -559,9 +563,9 @@ async function init() {
   initGitHub();
   await refreshMeta();
 
-  // Service Worker（仅在安全上下文注册，用于离线缓存）
+  // Service Worker（仅安全上下文注册；module 类型以便缓存名跟随版本源）
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { type: 'module' }).catch(() => {});
   }
 }
 

@@ -42,7 +42,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`驾评静态服务器已启动:`);
+  console.log(`驾驶风格评估静态服务器已启动:`);
   console.log(`  本机:   http://127.0.0.1:${PORT}`);
   console.log(`  局域网: http://<本机LAN_IP>:${PORT}  (手机与电脑连同一 WiFi)`);
   console.log(`按 Ctrl+C 停止。`);

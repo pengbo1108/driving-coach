@@ -1,4 +1,4 @@
-# 🚗 驾评 · 同路线驾驶技术对比
+# 驾驶风格评估 · 同路线驾驶技术对比
 
 一个**免安装的网页 App（PWA）**，用手机的 **GPS + 加速度计 + 陀螺仪**，在同一条路线上记录两位司机的驾驶数据，从 **舒适 / 干脆 / 平稳安全 / 效率 / 一致性** 五个维度评判谁开得更好。
 
@@ -174,6 +174,7 @@ driving-coach/
 │   ├── store.js          # IndexedDB 本地存储 + 导出/导入 + 设置
 │   ├── github.js         # GitHub 私有仓库同步（Git Data API）
 │   ├── charts.js         # Canvas 雷达图/热力条/速度曲线/G值球
+│   ├── version.js        # 单一版本源（界面版本号 + SW 缓存名都引用它）
 │   └── ui.js             # 界面主控
 ├── sw.js / manifest.webmanifest / icons/
 ├── server.js             # 本地静态服务器（零依赖）
@@ -189,3 +190,13 @@ driving-coach/
 - 实时语音提醒、多次记录趋势聚合、地图轨迹回放
 - 原生封装（Capacitor）以支持熄屏后台记录与更高采样率
 - 云端聚合统计与分享报告
+
+---
+
+## 十四、版本管理
+
+- **单一版本源**：`js/version.js` 里的 `APP_VERSION` 与 `BUILD_DATE`。
+- 页面**底部始终显示** `v版本号 · 构建日期`，设置页「关于」也有完整版本，便于在手机上确认当前加载的是哪个版本。
+- **Service Worker 缓存名自动跟随版本**（`driving-coach-v<APP_VERSION>`），版本一变即清理旧缓存、拉取新资源。
+- **每次更新流程**：改 `js/version.js` 的 `APP_VERSION`（语义化版本，如 1.3.0 → 1.4.0）和 `BUILD_DATE` → `git push` → 等 Actions 发布 → 手机彻底关闭页面重开。
+- 若手机底部版本号没变，说明仍在用旧缓存：彻底关闭页面/PWA 重开，或清该站点缓存。

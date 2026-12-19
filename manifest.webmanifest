@@ -1,6 +1,6 @@
 {
-  "name": "驾评 · 同路线驾驶对比",
-  "short_name": "驾评",
+  "name": "驾驶风格评估",
+  "short_name": "驾驶风格评估",
   "description": "基于 GPS 与 IMU 融合，同路线对比两位司机的舒适/干脆/安全/效率/一致性",
   "start_url": "./index.html",
   "scope": "./",
