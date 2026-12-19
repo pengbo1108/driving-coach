@@ -1,5 +1,6 @@
 // demo.js — 浏览器端生成演示对比数据（固定地理路径 + 两种驾驶风格）
 // 用于「生成演示对比」，让用户无需实车记录即可看到完整对比报告与地图。
+import { makeName } from './naming.js';
 const G = 9.80665;
 const rad = d => d * Math.PI / 180;
 function rotZ(a) { const c = Math.cos(a), s = Math.sin(a); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; }
@@ -69,9 +70,10 @@ function drive(style) {
   return out;
 }
 
-function toSession(traj, driver, route, startedAt, demoTag) {
+function toSession(traj, driver, routeBase, startedAt, note) {
   const motion = [], gps = [];
   const baseLat = 31.2304, baseLon = 121.4737; // 上海附近
+  const route = makeName(routeBase, '线路', new Date(startedAt));
   let nextGps = 0;
   for (let i = 0; i < traj.t.length; i++) {
     const t = traj.t[i];
@@ -89,27 +91,49 @@ function toSession(traj, driver, route, startedAt, demoTag) {
       gps.push([Math.round(t * 1000), +lat.toFixed(7), +lon.toFixed(7), +Math.max(0, traj.v[i] + gauss(0.15)).toFixed(2), +((traj.heading[i] * 180 / Math.PI + 360) % 360).toFixed(1), +(5 + rnd() * 6).toFixed(1)]);
     }
   }
-  return { id: `demo-${demoTag}-${startedAt}`, driver, route, driverBase: driver, routeBase: route, note: '演示数据', demo: true, startedAt, endedAt: startedAt + traj.t[traj.t.length - 1] * 1000, motion, gps };
+  return {
+    id: `${driver}-${route}-${startedAt}`, driver, route, driverBase: driver, routeBase,
+    note: note || '演示数据', demo: true, startedAt, endedAt: startedAt + traj.t[traj.t.length - 1] * 1000, motion, gps,
+  };
 }
 
-// 生成两条演示记录（平顺 vs 激进），时间戳错开
+// 生成两条演示记录（平顺 vs 激进）：同一线路基础名，司机名称不带时间戳，线路名带时间戳
 export function makeDemoSessions() {
   seed = 20261220;
   const now = Date.now();
-  const a = toSession(drive('smooth'), '演示·平顺', '演示路线', now - 3600e3, 'a');
-  const b = toSession(drive('jerky'), '演示·激进', '演示路线', now, 'b');
+  const routeBase = '演示路线';
+  const a = toSession(drive('smooth'), '演示·平顺', routeBase, now - 3600e3, '演示数据 · 平顺');
+  const b = toSession(drive('jerky'), '演示·激进', routeBase, now, '演示数据 · 激进');
   return [a, b];
 }
 
-// 生成同一司机多次记录（用于趋势演示）：平顺风格逐次微调
+// 生成同一司机、同一线路的 5 次记录（用于趋势演示）
 export function makeDemoTrend() {
   const now = Date.now();
   const sessions = [];
   for (let k = 0; k < 5; k++) {
     seed = 20261220 + k * 97;
-    const s = toSession(drive(k < 2 ? 'jerky' : 'smooth'), '演示·平顺', '演示路线', now - (5 - k) * 86400e3, `t${k}`);
-    s.note = `演示数据 · 第${k + 1}次`;
+    const startedAt = now - (5 - k) * 86400e3;
+    const s = toSession(drive(k < 2 ? 'jerky' : 'smooth'), '演示·平顺', '演示路线', startedAt, `演示数据 · 第${k + 1}次`);
     sessions.push(s);
   }
   return sessions;
+}
+
+// 生成多司机画像演示数据（同一司机跨线路聚合）：演示·平顺 4 次（含 2 条线路）/ 演示·激进 3 次
+export function makeDemoProfile() {
+  const now = Date.now();
+  const plan = [
+    { driver: '演示·平顺', route: '演示路线', style: 'smooth', ago: 6 * 86400e3, note: '演示数据 · 平顺路线 第1次' },
+    { driver: '演示·平顺', route: '演示路线', style: 'smooth', ago: 5 * 86400e3, note: '演示数据 · 平顺路线 第2次' },
+    { driver: '演示·平顺', route: '演示路线', style: 'smooth', ago: 4 * 86400e3, note: '演示数据 · 平顺路线 第3次' },
+    { driver: '演示·平顺', route: '演示通勤线', style: 'smooth', ago: 3 * 86400e3, note: '演示数据 · 通勤线' },
+    { driver: '演示·激进', route: '演示路线', style: 'jerky', ago: 6 * 86400e3, note: '演示数据 · 激进路线 第1次' },
+    { driver: '演示·激进', route: '演示路线', style: 'jerky', ago: 5 * 86400e3, note: '演示数据 · 激进路线 第2次' },
+    { driver: '演示·激进', route: '演示路线', style: 'jerky', ago: 4 * 86400e3, note: '演示数据 · 激进路线 第3次' },
+  ];
+  return plan.map((p, i) => {
+    seed = 20261220 + i * 131;
+    return toSession(drive(p.style), p.driver, p.route, now - p.ago, p.note);
+  });
 }

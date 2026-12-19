@@ -3,7 +3,7 @@ import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalize
 import { APP_VERSION, BUILD_DATE, APP_NAME } from './version.js';
 import * as store from './store.js';
 import * as github from './github.js';
-import { makeDemoSessions, makeDemoTrend } from './demo.js';
+import { makeDemoSessions, makeDemoTrend, makeDemoProfile } from './demo.js';
 import { driverName, makeName, baseName, recordLabel } from './naming.js';
 import { buildProfile, compareProfiles } from './profile.js';
 import { Recorder, sensorSupport, requestMotionPermission } from './sensors.js';
@@ -81,9 +81,33 @@ function initRecord() {
   $('#btn-again').addEventListener('click', () => {
     $('#record-result').classList.add('hidden');
     $('#record-setup').classList.remove('hidden');
-    // 保留基础名输入；时间戳后缀在每次开始记录时重新生成
+    // 保留司机/线路输入；时间戳后缀在每次开始记录时重新生成
   });
   $('#btn-to-history').addEventListener('click', () => showPage('history'));
+  bindHistoryCombo('#in-driver', '#btn-driver-history', '#driver-history-menu', 'driverBase');
+  bindHistoryCombo('#in-route', '#btn-route-history', '#route-history-menu', 'routeBase');
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.combo')) $$('.combo-menu').forEach(m => m.classList.add('hidden'));
+  });
+}
+
+function bindHistoryCombo(inputSel, btnSel, menuSel, key) {
+  const input = $(inputSel), btn = $(btnSel), menu = $(menuSel);
+  if (!input || !btn || !menu) return;
+  btn.addEventListener('click', () => {
+    $$('.combo-menu').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+    const vals = [...new Set(state.metas.map(m => m[key]).filter(Boolean))];
+    menu.innerHTML = vals.length
+      ? vals.map(v => `<div class="combo-item" data-value="${esc(v)}">${esc(v)}</div>`).join('')
+      : '<div class="combo-empty">暂无历史记录</div>';
+    menu.classList.toggle('hidden');
+  });
+  menu.addEventListener('click', e => {
+    const item = e.target.closest('.combo-item');
+    if (!item) return;
+    input.value = item.dataset.value;
+    menu.classList.add('hidden');
+  });
 }
 
 async function startRecording() {
@@ -92,11 +116,10 @@ async function startRecording() {
   const note = $('#in-note').value.trim();
   if (!driverInput) { toast('请输入司机名称'); return; }
   if (!routeInput) { toast('请输入线路名称'); return; }
-  if (!note) { toast('请输入线路备注'); return; }
   const driverBase = driverName(driverInput, '司机');
   const routeBase = routeInput;
   const driver = driverBase;                      // 司机名称不带时间戳
-  const route = makeName(routeInput, '线路');     // 线路名 = 线路名称 + -年月日小时分钟
+  const route = makeName(routeInput, '线路');     // 线路名 = 线路名称 + -年月日-小时分钟
   const sup = sensorSupport();
   if (!sup.motion || !sup.geo) { toast('传感器不可用，无法记录'); return; }
   if (sup.needsPermission) {
@@ -565,9 +588,33 @@ function renderReport(rp) {
 }
 
 // ---------------- 演示数据 / 趋势 ----------------
+async function clearDemoSessions() {
+  const all = await store.getAllSessions();
+  const demos = all.filter(s => s.demo);
+  for (const s of demos) await store.deleteSession(s.id);
+  state.selected.clear();
+  state.profileSelected.clear();
+  analysisCache.clear();
+  return demos.length;
+}
+
+async function purgeLegacyDemo() {
+  const all = await store.getAllSessions();
+  let n = 0;
+  for (const s of all) {
+    if (s.demo && (/^demo-/.test(s.id) || !/-\d{8}-\d{4}$/.test(s.route || ''))) {
+      await store.deleteSession(s.id);
+      n++;
+    }
+  }
+  if (n) { state.selected.clear(); state.profileSelected.clear(); analysisCache.clear(); }
+  return n;
+}
+
 async function doDemoCompare() {
   toast('正在生成演示数据…', 5000);
   await new Promise(r => setTimeout(r, 40));
+  await clearDemoSessions();
   const [a, b] = makeDemoSessions();
   for (const s of [a, b]) {
     const r = analyzeSession(s, state.weights);
@@ -590,6 +637,7 @@ async function doDemoCompare() {
 async function doDemoTrend() {
   toast('正在生成趋势演示数据…', 5000);
   await new Promise(r => setTimeout(r, 40));
+  await clearDemoSessions();
   const sessions = makeDemoTrend();
   for (const s of sessions) {
     const r = analyzeSession(s, state.weights);
@@ -597,9 +645,10 @@ async function doDemoTrend() {
     s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores, driverBase: s.driverBase, routeBase: s.routeBase };
     await store.putSession(s);
   }
+  analysisCache.clear();
   await refreshMeta();
   renderTrend();
-  toast('趋势演示数据已载入（5 次记录）', 3500);
+  toast(`趋势演示数据已载入（${sessions.length} 次记录）`, 3500);
 }
 
 async function renderTrend() {
@@ -769,7 +818,8 @@ async function renderProfileCompare() {
 async function doDemoProfile() {
   toast('正在生成画像演示数据…', 6000);
   await new Promise(r => setTimeout(r, 40));
-  const sessions = [...makeDemoSessions(), ...makeDemoTrend()];
+  await clearDemoSessions();
+  const sessions = makeDemoProfile();
   for (const s of sessions) {
     const r = analyzeSession(s, state.weights);
     if (r.error) continue;
@@ -779,7 +829,10 @@ async function doDemoProfile() {
   analysisCache.clear();
   await refreshMeta();
   renderProfile();
-  toast('画像演示数据已载入（演示·平顺 6 次 / 演示·激进 1 次）', 4000);
+  $('#profile-detail').innerHTML = '';
+  const counts = {};
+  for (const s of sessions) counts[s.driverBase] = (counts[s.driverBase] || 0) + 1;
+  toast(`画像演示数据已载入（${Object.entries(counts).map(([k, v]) => `${k} ${v} 次`).join(' / ')}）`, 4000);
 }
 
 // ---------------- 设置 ----------------
@@ -910,8 +963,8 @@ async function doPull() {
 async function init() {
   const s = store.loadSettings();
   if (s.weights) state.weights = { ...DEFAULT_WEIGHTS, ...s.weights };
-  $('#in-driver').value = s.lastDriverBase || '';        // 留空则记录时用 司机（不带时间戳）
-  $('#in-route').value = s.lastRouteBase || '';          // 留空则记录时用 线路-时间戳
+  $('#in-driver').value = s.lastDriverBase || '';        // 默认显示上次司机名称
+  $('#in-route').value = s.lastRouteBase || '';          // 默认显示上次线路名称
   $('#version-stamp').textContent = `v${APP_VERSION} · ${BUILD_DATE}`;
   document.title = APP_NAME;
 
@@ -925,7 +978,11 @@ async function init() {
   $('#btn-demo-profile').addEventListener('click', doDemoProfile);
   $('#btn-profile-compare').addEventListener('click', renderProfileCompare);
   $('#btn-clear-demo').addEventListener('click', clearDemo);
+  await purgeLegacyDemo();
   await refreshMeta();
+  // 无上次输入记录时，用最近一条记录的司机/线路名称作为默认值
+  if (!$('#in-driver').value && state.metas.length) $('#in-driver').value = state.metas[0].driverBase;
+  if (!$('#in-route').value && state.metas.length) $('#in-route').value = state.metas[0].routeBase;
 
   // Service Worker（仅安全上下文注册；module 类型以便缓存名跟随版本源）
   if ('serviceWorker' in navigator && window.isSecureContext) {

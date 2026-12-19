@@ -26,15 +26,23 @@
         <div class="card" id="record-setup">
           <h2>开始记录</h2>
           <label>司机名称
-            <input id="in-driver" list="driver-list" placeholder="请输入司机名称，如：张三" autocomplete="off" />
+            <div class="combo">
+              <input id="in-driver" list="driver-list" placeholder="请输入司机名称，如：张三" autocomplete="off" />
+              <button type="button" class="combo-toggle" id="btn-driver-history" aria-label="选择历史司机名称">▾</button>
+              <div class="combo-menu hidden" id="driver-history-menu"></div>
+            </div>
             <datalist id="driver-list"></datalist>
           </label>
           <label>线路名称
-            <input id="in-route" list="route-list" placeholder="请输入线路名称，如：上班路线" autocomplete="off" />
+            <div class="combo">
+              <input id="in-route" list="route-list" placeholder="请输入线路名称，如：上班路线" autocomplete="off" />
+              <button type="button" class="combo-toggle" id="btn-route-history" aria-label="选择历史线路名称">▾</button>
+              <div class="combo-menu hidden" id="route-history-menu"></div>
+            </div>
             <datalist id="route-list"></datalist>
           </label>
           <label>线路备注
-            <input id="in-note" placeholder="请输入线路备注，如：早高峰 / 雨天" autocomplete="off" />
+            <input id="in-note" placeholder="线路备注（可选），如：早高峰 / 雨天" autocomplete="off" />
           </label>
           <div class="hint" id="support-hint"></div>
           <button class="btn primary big" id="btn-start">● 开始记录</button>
