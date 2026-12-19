@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { indexedDB, IDBKeyRange } from 'fake-indexeddb';
 import { drive, toSession, M1, resetSeed } from './gen.mjs';
-import { analyzeSession } from '../js/analysis.js';
+import { analyzeSession, compareSessions, DEFAULT_WEIGHTS } from '../js/analysis.js';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const dom = new JSDOM(html, { url: 'http://localhost:8080/', pretendToBeVisual: true });
@@ -70,7 +70,7 @@ await sleep(120); // init 异步 refreshMeta
 
 console.log('[1] 初始化');
 check('页面加载且记录页激活', $('#page-record').classList.contains('active'));
-check('底部导航 4 个 tab', window.document.querySelectorAll('.tab').length === 4);
+check('底部导航 5 个 tab', window.document.querySelectorAll('.tab').length === 5);
 check('支持提示已渲染', $('#support-hint').textContent.length > 0);
 check('品牌名为驾驶风格评估', $('.brand').textContent === '驾驶风格评估', $('.brand').textContent);
 check('品牌无小汽车图标', !$('.brand').textContent.includes('🚗'));
@@ -79,6 +79,8 @@ check('默认司机名为时间戳', $('#in-driver').value.startsWith('司机-')
 check('默认路线非空', $('#in-route').value.length > 0, $('#in-route').value);
 check('GitHub 配置字段齐全', !!$('#gh-owner') && !!$('#gh-repo') && !!$('#gh-token') && !!$('#gh-branch') && !!$('#gh-auto'));
 check('拉取按钮存在', !!$('#btn-pull'));
+check('演示对比按钮存在', !!$('#btn-demo-compare'));
+check('趋势页签存在', !!$('.tab[data-page="trend"]'));
 
 console.log('[2] 注入两条同路线仿真记录');
 resetSeed(42);
@@ -178,7 +180,20 @@ const metas2 = await store.getAllMeta();
 check('新记录已入库（共3条）', metas2.length === 3, `实际 ${metas2.length}`);
 check('新记录司机正确', metas2.some(m => m.driver === '王五' && m.route === '下班路线'));
 
-console.log('[7] 运行时错误');
+console.log('[7] 演示数据与趋势');
+{
+  const { makeDemoSessions, makeDemoTrend } = await import('../js/demo.js');
+  const [da, db] = makeDemoSessions();
+  check('演示记录样本充足', da.motion.length > 1000 && db.motion.length > 1000, `${da.motion.length}/${db.motion.length}`);
+  const dr = compareSessions(da, db, DEFAULT_WEIGHTS, [da, db]);
+  check('演示对比有效且有共同路段', !dr.error && dr.matched.length > 50, dr.error || `${dr.matched.length}段`);
+  const trend = makeDemoTrend();
+  check('趋势演示5条同司机同路线', trend.length === 5 && trend.every(s => s.driver === trend[0].driver && s.route === trend[0].route));
+  $('.tab[data-page="trend"]').click(); await sleep(60);
+  check('趋势页激活', $('#page-trend').classList.contains('active'));
+}
+
+console.log('[8] 运行时错误');
 check('无未捕获错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 
 console.log(`\n结果: ${pass}/${pass + fail} 通过`);

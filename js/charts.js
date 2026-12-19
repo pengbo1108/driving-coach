@@ -255,4 +255,43 @@ export function drawRouteMap(canvas, { seriesA, seriesB, matched, off }) {
   ctx.fillText(barM >= 1000 ? (barM / 1000) + 'km' : barM + 'm', bx, by - 4);
 }
 
+// 多记录趋势曲线：总分（粗）+ 五维（细）随记录次序变化
+export const DIM_COLORS = { comfort: '#4fc3f7', crisp: '#80cbc4', safety: '#66bb6a', efficiency: '#ffb74d', consistency: '#ba68c8' };
+export function drawTrend(canvas, points, dimLabels) {
+  const cssW = canvas.clientWidth || 320, cssH = 220;
+  const { ctx, w, h } = setup(canvas, cssW, cssH);
+  const padL = 30, padR = 12, padT = 12, padB = 30;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  ctx.fillStyle = '#0f1e30'; ctx.fillRect(0, 0, w, h);
+  const Y = v => padT + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+  const X = i => points.length <= 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
+  // 网格 + y 轴
+  ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = '#7d94a8'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let g = 0; g <= 4; g++) {
+    const v = g * 25, y = Y(v);
+    ctx.strokeStyle = '#1b2f4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.fillText(v, padL - 4, y);
+  }
+  if (!points.length) { ctx.fillStyle = '#8fa3b8'; ctx.textAlign = 'center'; ctx.fillText('暂无数据', w / 2, h / 2); return; }
+  // 维度细线
+  const dims = Object.keys(DIM_COLORS);
+  for (const d of dims) {
+    ctx.beginPath();
+    points.forEach((p, i) => { const x = X(i), y = Y(p.scores[d] ?? 0); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+    ctx.strokeStyle = DIM_COLORS[d]; ctx.lineWidth = 1.3; ctx.globalAlpha = 0.75; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // 总分粗线 + 点
+  ctx.beginPath();
+  points.forEach((p, i) => { const x = X(i), y = Y(p.overall); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+  ctx.strokeStyle = '#e0e6ed'; ctx.lineWidth = 2.5; ctx.stroke();
+  points.forEach((p, i) => {
+    ctx.beginPath(); ctx.arc(X(i), Y(p.overall), 3.5, 0, 2 * Math.PI); ctx.fillStyle = '#e0e6ed'; ctx.fill();
+    ctx.fillStyle = '#e0e6ed'; ctx.font = 'bold 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText(p.overall.toFixed(0), X(i), Y(p.overall) - 6);
+  });
+  // x 轴标签
+  ctx.fillStyle = '#7d94a8'; ctx.font = '9px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  points.forEach((p, i) => ctx.fillText(p.label, X(i), h - padB + 6));
+}
+
 export { COLORS };

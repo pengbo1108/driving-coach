@@ -9,7 +9,9 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="css/vendor/leaflet.css" />
   <link rel="stylesheet" href="css/app.css" />
+  <script src="js/vendor/leaflet.js"></script>
 </head>
 <body>
   <div id="app">
@@ -117,10 +119,23 @@
       <section class="page" id="page-compare">
         <div id="compare-empty" class="card">
           <h2>对比报告</h2>
-          <p class="hint">请先在「历史」页勾选两条同路线记录，再点击「对比所选」。</p>
-          <button class="btn primary" id="btn-go-history">去选择记录</button>
+          <p class="hint">请先在「历史」页勾选两条同路线记录，再点击「对比所选」。也可以直接生成一份演示数据看看效果。</p>
+          <div class="row">
+            <button class="btn" id="btn-go-history">去选择记录</button>
+            <button class="btn primary" id="btn-demo-compare">生成演示对比</button>
+          </div>
         </div>
         <div id="compare-report" class="hidden"></div>
+      </section>
+
+      <!-- ========== 趋势页 ========== -->
+      <section class="page" id="page-trend">
+        <div class="card">
+          <h2>多记录趋势</h2>
+          <p class="hint">同一司机、同路线多次记录的成绩变化（总分粗线 + 五维细线）。至少 2 条记录才显示趋势。</p>
+          <button class="btn small" id="btn-demo-trend">载入趋势演示数据</button>
+        </div>
+        <div id="trend-list"></div>
       </section>
 
       <!-- ========== 设置页 ========== -->
@@ -161,6 +176,9 @@
             <button class="btn" id="btn-export2">导出全部数据</button>
             <button class="btn danger" id="btn-clear">清空全部数据</button>
           </div>
+          <div class="row">
+            <button class="btn" id="btn-clear-demo">清除演示数据</button>
+          </div>
           <p class="hint">所有数据仅保存在本机浏览器（IndexedDB），不上传任何服务器。换手机或清理浏览器前请先导出备份。</p>
         </div>
         <div class="card">
@@ -178,6 +196,7 @@
       <button class="tab active" data-page="record"><span>🔴</span>记录</button>
       <button class="tab" data-page="history"><span>🗂</span>历史</button>
       <button class="tab" data-page="compare"><span>⚖️</span>对比</button>
+      <button class="tab" data-page="trend"><span>📈</span>趋势</button>
       <button class="tab" data-page="settings"><span>⚙️</span>设置</button>
     </nav>
 

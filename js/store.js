@@ -69,6 +69,7 @@ export async function getAllMeta() {
     startedAt: s.startedAt, endedAt: s.endedAt,
     duration: s.meta?.duration, distance: s.meta?.distance,
     overall: s.meta?.overall, confidence: s.meta?.confidence,
+    scores: s.meta?.scores, demo: !!s.demo,
     samples: s.motion?.length || 0,
   }));
 }

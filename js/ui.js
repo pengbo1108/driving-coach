@@ -1,10 +1,11 @@
 // ui.js — 界面主控：记录 / 历史 / 对比报告 / 设置
-import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalizeWeights, THRESHOLDS, GEO_TOL_M } from './analysis.js';
+import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalizeWeights, THRESHOLDS, GEO_TOL_M, BIN_M } from './analysis.js';
 import { APP_VERSION, BUILD_DATE, APP_NAME } from './version.js';
 import * as store from './store.js';
 import * as github from './github.js';
+import { makeDemoSessions, makeDemoTrend } from './demo.js';
 import { Recorder, sensorSupport, requestMotionPermission } from './sensors.js';
-import { drawRadar, drawHeatmap, drawSpeedProfile, drawLegend, drawGBall, drawRouteMap, COLORS } from './charts.js';
+import { drawRadar, drawHeatmap, drawSpeedProfile, drawLegend, drawGBall, drawRouteMap, drawTrend, DIM_COLORS, COLORS } from './charts.js';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -55,6 +56,7 @@ function showPage(name) {
   $$('.page').forEach(p => p.classList.toggle('active', p.id === `page-${name}`));
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === name));
   if (name === 'history') { refreshMeta().then(() => renderHistory()); }
+  if (name === 'trend') { refreshMeta().then(() => renderTrend()); }
   if (name === 'settings') renderWeights();
   window.scrollTo(0, 0);
 }
@@ -289,6 +291,52 @@ async function doCompare() {
 }
 
 // ---------------- 对比报告 ----------------
+let leafletMap = null;
+function buildStreetMap(rp) {
+  const el = $('#leafletmap');
+  if (!el) return;
+  if (leafletMap) { leafletMap.remove(); leafletMap = null; }
+  if (!window.L) { // Leaflet 未加载 → 回退轨迹简图
+    $('#map-street').classList.add('hidden');
+    $('#map-simple').classList.add('active');
+    el.classList.add('hidden'); $('#routemap').classList.remove('hidden');
+    return;
+  }
+  const A = rp.A.series, B = rp.B.series;
+  const pathOf = s => { const p = []; for (let i = 0; i < s.n; i++) if (s.valid[i] && isFinite(s.lat[i]) && isFinite(s.lon[i])) p.push([s.lat[i], s.lon[i]]); return p; };
+  const pathA = pathOf(A), pathB = pathOf(B);
+  if (pathA.length < 2 && pathB.length < 2) { el.innerHTML = '<div class="empty">无足够 GPS 轨迹</div>'; return; }
+  leafletMap = L.map(el, { zoomControl: true, attributionControl: true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '© OpenStreetMap contributors',
+  }).addTo(leafletMap);
+  L.control.scale({ imperial: false }).addTo(leafletMap);
+  if (pathA.length > 1) L.polyline(pathA, { color: COLORS.A, weight: 2, opacity: 0.45 }).addTo(leafletMap);
+  if (pathB.length > 1) L.polyline(pathB, { color: COLORS.B, weight: 2, opacity: 0.45 }).addTo(leafletMap);
+  // 共同路段加粗按胜负着色（沿 A 轨迹）
+  const winByB = new Map(rp.matched.map(m => [m.b, m.winner]));
+  const seg = new Map();
+  for (let i = 0; i < A.n; i++) {
+    if (!A.valid[i] || !isFinite(A.lat[i])) continue;
+    const b = Math.floor(A.dist[i] / BIN_M);
+    if (!winByB.has(b)) continue;
+    if (!seg.has(b)) seg.set(b, []);
+    seg.get(b).push([A.lat[i], A.lon[i]]);
+  }
+  for (const [b, pts] of seg) {
+    if (pts.length < 2) continue;
+    const wn = winByB.get(b);
+    L.polyline(pts, { color: wn === 'A' ? COLORS.A : wn === 'B' ? COLORS.B : '#90a4ae', weight: 5, opacity: 0.9 }).addTo(leafletMap);
+  }
+  if (pathA.length) {
+    L.circleMarker(pathA[0], { radius: 7, color: '#0d1b2a', weight: 2, fillColor: '#66bb6a', fillOpacity: 1 }).addTo(leafletMap).bindTooltip('起点');
+    L.circleMarker(pathA[pathA.length - 1], { radius: 7, color: '#0d1b2a', weight: 2, fillColor: '#ef5350', fillOpacity: 1 }).addTo(leafletMap).bindTooltip('终点');
+  }
+  const bounds = L.latLngBounds(pathA.concat(pathB));
+  leafletMap.fitBounds(bounds, { padding: [24, 24] });
+  setTimeout(() => leafletMap && leafletMap.invalidateSize(), 120);
+}
+
 function renderReport(rp) {
   $('#compare-empty').classList.add('hidden');
   const box = $('#compare-report');
@@ -382,9 +430,14 @@ function renderReport(rp) {
 
     <div class="card">
       <div class="section-title">路线轨迹对比 <span class="st-sub">共同路段加粗着色 · 偏离段淡化</span></div>
-      <canvas id="routemap"></canvas>
+      <div class="map-toggle">
+        <button class="btn active" id="map-street">街道底图</button>
+        <button class="btn" id="map-simple">轨迹简图</button>
+      </div>
+      <div id="leafletmap"></div>
+      <canvas id="routemap" class="hidden"></canvas>
       <div class="legend" id="route-legend"></div>
-      <p class="hint">基于真实 GPS 轨迹叠加。只有两条轨迹地理上靠近的路段才计入对比（阈值 ${GEO_TOL_M}m），不同道路自动排除。</p>
+      <p class="hint">基于真实 GPS 轨迹叠加。只有两条轨迹地理上靠近的路段才计入对比（阈值 ${GEO_TOL_M}m），不同道路自动排除。街道底图需联网加载瓦片。</p>
     </div>
 
     <div class="card">
@@ -427,10 +480,116 @@ function renderReport(rp) {
     drawLegend($('#heat-legend'), [{ name: A.session.driver + ' 更优', color: COLORS.A }, { name: B.session.driver + ' 更优', color: COLORS.B }, { name: '相当', color: COLORS.tie }]);
     drawSpeedProfile($('#speedprofile'), A.series, B.series, rp.off);
     drawLegend($('#speed-legend'), [{ name: A.session.driver, color: COLORS.A }, { name: B.session.driver, color: COLORS.B }]);
+    buildStreetMap(rp);
   });
+
+  // 底图切换：街道 / 轨迹简图
+  const showStreet = () => {
+    $('#map-street').classList.add('active'); $('#map-simple').classList.remove('active');
+    $('#leafletmap').classList.remove('hidden'); $('#routemap').classList.add('hidden');
+    if (leafletMap) setTimeout(() => leafletMap.invalidateSize(), 60); else buildStreetMap(rp);
+  };
+  const showSimple = () => {
+    $('#map-simple').classList.add('active'); $('#map-street').classList.remove('active');
+    $('#routemap').classList.remove('hidden'); $('#leafletmap').classList.add('hidden');
+    drawRouteMap($('#routemap'), { seriesA: A.series, seriesB: B.series, matched: rp.matched, off: rp.off });
+  };
+  $('#map-street').addEventListener('click', showStreet);
+  $('#map-simple').addEventListener('click', showSimple);
+  if (!window.L) showSimple();
 
   $('#btn-back-hist').addEventListener('click', () => showPage('history'));
   $('#btn-recompare').addEventListener('click', doCompare);
+}
+
+// ---------------- 演示数据 / 趋势 ----------------
+async function doDemoCompare() {
+  toast('正在生成演示数据…', 5000);
+  await new Promise(r => setTimeout(r, 40));
+  const [a, b] = makeDemoSessions();
+  for (const s of [a, b]) {
+    const r = analyzeSession(s, state.weights);
+    if (r.error) { toast('演示生成失败：' + r.error); return; }
+    s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores };
+    await store.putSession(s);
+  }
+  await refreshMeta();
+  const report = compareSessions(a, b, state.weights, [a, b]);
+  if (report.error) { toast(report.error); return; }
+  state.lastReport = report;
+  renderReport(report);
+  showPage('compare');
+  toast('演示对比已生成（可在设置页清除演示数据）', 3500);
+}
+
+async function doDemoTrend() {
+  toast('正在生成趋势演示数据…', 5000);
+  await new Promise(r => setTimeout(r, 40));
+  const sessions = makeDemoTrend();
+  for (const s of sessions) {
+    const r = analyzeSession(s, state.weights);
+    if (r.error) continue;
+    s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores };
+    await store.putSession(s);
+  }
+  await refreshMeta();
+  renderTrend();
+  toast('趋势演示数据已载入（5 次记录）', 3500);
+}
+
+async function renderTrend() {
+  const metas = state.metas;
+  const groups = new Map();
+  for (const m of metas) {
+    const k = m.driver + '||' + m.route;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  const entries = [...groups.entries()].filter(([, arr]) => arr.length >= 2);
+  const box = $('#trend-list');
+  if (!entries.length) {
+    box.innerHTML = '<div class="card"><div class="empty">每位司机同路线至少 2 条记录才能看趋势。<br>可点上方「载入趋势演示数据」体验。</div></div>';
+    return;
+  }
+  const w = normalizeWeights(state.weights);
+  const chartData = [];
+  box.innerHTML = entries.map(([k, arr], gi) => {
+    arr.sort((a, b) => a.startedAt - b.startedAt);
+    const points = arr.map(s => {
+      const sc = s.scores || {};
+      const overall = DIMENSIONS.reduce((t, d) => t + (sc[d.key] || 0) * w[d.key], 0);
+      return { label: fmtDate(s.startedAt), scores: sc, overall };
+    });
+    chartData.push({ gi, points });
+    const latest = points[points.length - 1].overall;
+    const first = points[0].overall;
+    const delta = latest - first;
+    return `<div class="card">
+      <div class="trend-head"><span class="t">${esc(arr[0].driver)} · ${esc(arr[0].route)}</span><span class="trend-latest">${latest.toFixed(1)}</span></div>
+      <div class="trend-sub">${arr.length} 次记录 · 较首次 ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} 分 · 最新 ${fmtDate(arr[arr.length - 1].startedAt)}</div>
+      <canvas id="trend-${gi}"></canvas>
+      <div class="legend" id="trend-legend-${gi}"></div>
+    </div>`;
+  }).join('');
+  requestAnimationFrame(() => {
+    for (const { gi, points } of chartData) {
+      drawTrend($('#trend-' + gi), points);
+      drawLegend($('#trend-legend-' + gi), [{ name: '总分', color: '#e0e6ed' }, ...DIMENSIONS.map(d => ({ name: d.name, color: DIM_COLORS[d.key] }))]);
+    }
+  });
+}
+
+async function clearDemo() {
+  const all = await store.getAllSessions();
+  const demos = all.filter(s => s.demo);
+  if (!demos.length) { toast('没有演示数据'); return; }
+  if (!confirm(`清除 ${demos.length} 条演示数据？`)) return;
+  for (const s of demos) await store.deleteSession(s.id);
+  state.selected.clear();
+  await refreshMeta();
+  if (state.page === 'trend') renderTrend();
+  if (state.page === 'history') renderHistory();
+  toast(`已清除 ${demos.length} 条演示数据`);
 }
 
 // ---------------- 设置 ----------------
@@ -571,6 +730,9 @@ async function init() {
   initHistoryTools();
   initSettings();
   initGitHub();
+  $('#btn-demo-compare').addEventListener('click', doDemoCompare);
+  $('#btn-demo-trend').addEventListener('click', doDemoTrend);
+  $('#btn-clear-demo').addEventListener('click', clearDemo);
   await refreshMeta();
 
   // Service Worker（仅安全上下文注册；module 类型以便缓存名跟随版本源）
