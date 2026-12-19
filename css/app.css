@@ -16,7 +16,6 @@ body {
 
 .topbar { position: sticky; top: 0; z-index: 20; background: linear-gradient(180deg, #0d1b2a, #0d1b2aee); padding: 14px 16px 8px; border-bottom: 1px solid var(--line); }
 .brand { font-size: 18px; font-weight: 700; letter-spacing: 1px; }
-.subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
 #main { padding: 14px 14px 20px; }
 .page { display: none; animation: fade .25s ease; }
