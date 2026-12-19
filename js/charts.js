@@ -124,10 +124,10 @@ export function drawSpeedProfile(canvas, seriesA, seriesB, off) {
 
 // 赛车 G 值球（摩擦圆）：点随纵向/横向加速度移动，带轨迹尾迹与 G 值环
 export function drawGBall(canvas, { lon = 0, lat = 0, trail = [], maxG = 1.2 }) {
-  const cssW = canvas.clientWidth || 260;
-  const size = Math.min(cssW, 280);
+  const cw = canvas.clientWidth || 240;
+  const size = Math.max(180, Math.min(cw, 240));
   const { ctx, w, h } = setup(canvas, size, size);
-  const cx = w / 2, cy = h / 2, R = size / 2 - 26;
+  const cx = w / 2, cy = h / 2, R = size / 2 - 30;   // 留 30px 边距给轴标签
   const g = 9.80665, scale = R / (maxG * g);
   const X = aLat => cx + (-aLat) * scale;   // 左转为正 → 屏幕左侧
   const Y = aLon => cy + (-aLon) * scale;   // 加速为正 → 屏幕上方
@@ -135,23 +135,24 @@ export function drawGBall(canvas, { lon = 0, lat = 0, trail = [], maxG = 1.2 }) 
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI);
   ctx.fillStyle = '#0f1e30'; ctx.fill();
   // G 值环
-  ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.font = '9px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   for (const gv of [0.3, 0.6, 0.9, 1.2]) {
     const r = gv * g * scale;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI);
     ctx.strokeStyle = gv >= maxG ? '#37474f' : '#22374f'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = '#5a7186'; ctx.fillText(`${gv}g`, cx + 3, cy - r + 8);
+    ctx.fillStyle = '#5a7186'; ctx.fillText(`${gv}g`, cx + 3, cy - r + 7);
   }
   // 十字轴
   ctx.strokeStyle = '#2a4258'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
   ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
-  // 轴标签
-  ctx.fillStyle = '#7d94a8'; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('加速', cx, cy - R - 12);
-  ctx.fillText('刹车', cx, cy + R + 12);
-  ctx.textAlign = 'right'; ctx.fillText('左弯', cx - R - 4, cy);
-  ctx.textAlign = 'left'; ctx.fillText('右弯', cx + R + 4, cy);
+  // 轴标签（四周留白，互不重叠）
+  ctx.fillStyle = '#7d94a8'; ctx.font = '11px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText('加速', cx, cy - R - 16);
+  ctx.fillText('刹车', cx, cy + R + 16);
+  ctx.textAlign = 'right'; ctx.fillText('左弯', cx - R - 6, cy);
+  ctx.textAlign = 'left'; ctx.fillText('右弯', cx + R + 6, cy);
   // 尾迹
   if (trail.length > 1) {
     for (let i = 1; i < trail.length; i++) {
@@ -170,9 +171,10 @@ export function drawGBall(canvas, { lon = 0, lat = 0, trail = [], maxG = 1.2 }) 
   ctx.beginPath(); ctx.arc(px, py, 12, 0, 2 * Math.PI); ctx.fillStyle = color + '33'; ctx.fill();
   ctx.beginPath(); ctx.arc(px, py, 7, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
   ctx.strokeStyle = '#0d1b2a'; ctx.lineWidth = 2; ctx.stroke();
-  // 中心 G 值读数
-  ctx.fillStyle = '#e0e6ed'; ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(`${mag.toFixed(2)}g`, cx, cy + R + 24);
+  // 合成 G 值读数：左上角，避免与底部「刹车」标签重叠
+  ctx.fillStyle = color; ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillText(`${mag.toFixed(2)}g`, 6, 5);
 }
 
 export { COLORS };

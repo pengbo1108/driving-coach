@@ -49,14 +49,15 @@ input:focus, select:focus { border-color: var(--accent); }
 /* 记录页 */
 .gauge.speed.solo { text-align: center; background: var(--card2); border-radius: 10px; padding: 10px; margin-bottom: 12px; }
 .gauge.speed.solo .gauge-val { font-size: 46px; color: var(--accent); font-weight: 800; line-height: 1; }
-.gball-wrap { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
-.gball-wrap canvas { flex-shrink: 0; }
-.gball-nums { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.gn { background: var(--card2); border-radius: 10px; padding: 8px 12px; display: flex; align-items: baseline; gap: 8px; }
-.gn span { font-size: 12px; color: var(--muted); width: 52px; }
-.gn b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.gn i { font-size: 11px; color: var(--muted); font-style: normal; }
-#g-x { color: var(--accent2); } #g-y { color: var(--accent); } #g-z { color: var(--warn); }
+.gball-block { display: flex; justify-content: center; margin-bottom: 12px; }
+.gball-block canvas { width: 100%; max-width: 240px; height: auto; }
+.xyz-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.xyz { flex: 1; min-width: 0; background: var(--card2); border-radius: 10px; padding: 10px 4px; text-align: center; }
+.xyz span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.xyz b { display: block; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; margin: 2px 0; }
+.xyz i { font-size: 10px; color: var(--muted); font-style: normal; }
+.xyz.x b { color: var(--accent2); } .xyz.y b { color: var(--accent); } .xyz.z b { color: var(--warn); }
+@media (max-width: 360px) { .xyz b { font-size: 20px; } .xyz span { font-size: 10px; } }
 .bump-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
 .bump-bar { flex: 1; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
 .bump-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #66bb6a, #ffd54f, #ef5350); transition: width .2s; }
@@ -158,3 +159,21 @@ input[type=range] { width: 100%; margin: 0; padding: 0; height: 26px; background
 .tab.active { color: var(--accent); }
 
 .toast { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%); background: #263238; color: #fff; padding: 11px 20px; border-radius: 24px; font-size: 14px; z-index: 60; box-shadow: 0 6px 24px #0009; max-width: 88%; text-align: center; }
+
+/* 整体响应式打磨 */
+.event-table { table-layout: fixed; }
+.event-table th, .event-table td { word-break: break-all; }
+@media (max-width: 400px) {
+  #main { padding: 12px 10px 18px; }
+  .card { padding: 13px; }
+  .gauge.speed.solo .gauge-val { font-size: 40px; }
+  .vs-card .total { font-size: 28px; }
+  .vs-card .name { font-size: 14px; }
+  .verdict .winner { font-size: 18px; }
+  .dim-name { width: 52px; font-size: 12px; }
+  .dim-nums { width: 66px; font-size: 11px; }
+  .event-table { font-size: 11.5px; }
+  .event-table th, .event-table td { padding: 5px 5px; }
+  .live-stats { gap: 6px 10px; font-size: 12px; }
+  .section-title { font-size: 13px; }
+}
