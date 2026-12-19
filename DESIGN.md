@@ -1,6 +1,6 @@
 # 驾驶风格评估 — 设计文档（交接给后续 Agent）
 
-> 版本：**v1.8.0**（构建 2026-12-20） · 状态：已实现并测试（引擎 29 + GitHub 12 + 命名/画像 24 + 集成 63 = **128 项全过**）
+> 版本：**v1.9.0**（构建 2026-12-20） · 状态：已实现并测试（引擎 29 + GitHub 12 + 命名/画像 24 + 集成 72 = **137 项全过**）
 > 线上地址：`https://pengbo1108.github.io/driving-coach/`（GitHub Pages，需先推送最新提交）
 > 相关文档：[README.md](README.md)（使用/部署指南）、[RESEARCH.md](RESEARCH.md)（市场对标与优化依据）
 
@@ -71,7 +71,7 @@ driving-coach/
   route: string,              // 线路名：基础名 + 时间戳后缀，如 "上班路线-202612200440"
   driverBase: string,         // 司机名称："张三"；缺省/旧记录用 baseName(driver) 去后缀回退
   routeBase: string,          // 线路基础名："上班路线"
-  note: string,
+  note: string,                 // 线路备注（记录时必填）；每条记录由司机名称 + 线路名称 + 时间戳构成
   demo?: boolean,             // 演示数据标记（设置页可一键清除）
   startedAt: number,          // 毫秒时间戳
   endedAt: number,
@@ -176,13 +176,14 @@ driving-coach/
 - `baseName(name)` 去掉尾部 `-YYYYMMDDHHmm`（兼容旧格式 `-MMDD-HHMMSS-mmm`）。
 - `recordLabel(session)` → `司机名称 · 线路基础名 · YYYYMMDDHHmm`，用于对比页记录标记。
 - **分组一律用司机名称/线路基础名**：`driverBase` 用于画像/趋势/历史筛选/datalist；`routeBase` 用于对比资格/趋势/历史筛选；`store.getAllMeta` 用 `baseName` 归一化以兼容旧记录。
-- 记录页输入司机名称与路线名称；上次输入预填；司机 `driver/driverBase` 不带时间戳，线路 `route = 线路名-<ts>`、`routeBase = 线路基础名`。
+- 记录页必须录入司机名称、线路名称、线路备注；上次司机/线路输入预填；司机 `driver/driverBase` 不带时间戳，线路 `route = 线路名-<ts>`、`routeBase = 线路基础名`；每条记录由司机名称 + 线路名称 + 时间戳构成。
 - 历史页路线筛选选项只显示线路基础名（不含时间戳），选择后按**前缀匹配**显示该名称开头的所有记录（如选「上班」显示「上班…」的全部记录）。
 
 ---
 
 ## 6. 司机画像（`profile.js` + 画像页）
 
+- **画像只针对同一个司机**：按司机名称聚合该司机所有线路的所有记录，只显示不同司机的画像，不按单条记录拆分。
 - `buildProfile(driver, runs, weights)`：`runs = [{session, result, quality}]`（同名司机所有记录）。
   - 聚合：五维平均 `scores`、加权 `overall`、`totalKm/totalTime`、`perRun[]`（按时间排序，含每次 scores/overall）、`consistencySD`（历次总分标准差）、按里程加权的 `metrics`、事件累计 `evCount` 与 `eventsPerKm`、`suggestions`、`best/worst`。
 - `compareProfiles(pa, pb)`：五维胜负、综合胜者、分差、各维度胜者列表。
@@ -197,9 +198,10 @@ driving-coach/
 
 - **记录页**：基础名输入 → 开始记录 → 实时视图（标定状态、速度、G 值球 canvas `#gball`、X/Y/Z 卡片 `#g-x/#g-y/#g-z`、颠簸条、统计、警告）→ 结束分析 → 迷你结果（五维 + 建议）→ 自动上传（若配置）。
   - 标定前 `provisional=true` 时用重力水平面临时坐标显示原始水平加速度（晃动有反应）。
-- **历史页**：司机/路线筛选（下拉默认项为「司机」「路线」，路线选项不含时间戳并按前缀匹配）、datalist、勾选两条同 `routeBase` 对比、删除、导出/导入、☁ 拉取。
-- **对比页**：空状态含「生成演示对比」；报告含结论横幅/胜者色块、冠军卡、雷达、五维拉锯条、地图（街道/简图切换 `#leafletmap` + `#routemap`）、热力图、速度曲线、显著事件、**改进建议**、**参考指标**、公平性数据网格、粘性操作栏。
-- **趋势页**：按 `driverBase+routeBase` 分组，≥2 条记录画总分+五维趋势；「载入趋势演示数据」。
+- **记录页必填项**：司机名称、线路名称、线路备注；每条记录以「司机名 · 线路名 · 时间戳」构成，缺任一项不允许开始记录。
+- **历史页**：管理每一条生成的记录（以 `recordLabel` = 司机名 · 线路名 · 时间戳 显示）；司机/路线筛选（下拉默认项为「司机」「路线」，路线选项不含时间戳并按前缀匹配）、datalist、勾选两条同 `routeBase` 对比、删除、导出/导入、☁ 拉取。
+- **对比页**：顶部 `#compare-picker` 提供「记录 A / 记录 B」两个下拉框（选项为 `recordLabel`），可直接选择两条同一线路记录点击「开始对比」；「生成演示对比」；报告含结论横幅/胜者色块、冠军卡、雷达、五维拉锯条、地图（街道/简图切换 `#leafletmap` + `#routemap`）、热力图、速度曲线、显著事件、**改进建议**、**参考指标**、公平性数据网格、粘性操作栏。
+- **趋势页**：只针对**同一司机、同一线路**（按 `driverBase+routeBase` 分组）的多次记录画成绩趋势（≥2 条记录才显示）；「载入趋势演示数据」。
 - **画像页**：见第 6 节；只按不同司机名称聚合展示画像（不按单条记录拆分）；「载入画像演示数据」。
 - **设置页**：权重滑块、GitHub 同步配置（测试连接/保存）、数据管理（导出/清空/清除演示数据）、关于（版本+原理）。
 
@@ -222,7 +224,7 @@ driving-coach/
 
 - **唯一版本源**：`js/version.js` 的 `APP_VERSION`（语义化）+ `BUILD_DATE`。页面底部与设置页「关于」显示，SW 缓存名自动跟随。
 - **每次改动流程**：改 `js/version.js` → 跑测试 → `git add -A && git commit` → `git push`（Actions 发布）→ 手机彻底关闭重开。
-- 当前版本 **1.8.0**。新功能请递增（如 1.8.1 / 1.9.0）。
+- 当前版本 **1.9.0**。新功能请递增（如 1.9.1 / 2.0.0）。
 
 ---
 
@@ -232,7 +234,7 @@ driving-coach/
 node test/simulate.mjs   # 引擎仿真 29 项（标定/排序/姿态不变性/对比/地理聚焦/ISO/建议）
 node test/github.mjs     # GitHub 纯函数 12 项
 node test/profile.mjs    # 命名规则 + 画像聚合/对比 24 项
-node test/smoke.mjs      # jsdom 集成 63 项（记录回放→分析→入库→历史→对比→趋势→画像→设置）
+node test/smoke.mjs      # jsdom 集成 72 项（记录回放→分析→入库→历史→对比→趋势→画像→设置）
 ```
 
 - 测试依赖开发安装：`pnpm install`（jsdom、fake-indexeddb）；**App 运行零依赖**。
@@ -281,7 +283,7 @@ node test/smoke.mjs      # jsdom 集成 63 项（记录回放→分析→入库�
 ## 13. 新 Agent 接手步骤
 
 1. 读本文件 + `README.md` + `RESEARCH.md`。
-2. `node test/simulate.mjs && node test/github.mjs && node test/profile.mjs && node test/smoke.mjs` 确认基线（应为 29/12/24/63 全过）。
+2. `node test/simulate.mjs && node test/github.mjs && node test/profile.mjs && node test/smoke.mjs` 确认基线（应为 29/12/24/72 全过）。
 3. 改代码：按“开发约定”注意 `SHELL`、版本号、基础名分组、测试回归。
 4. 升级 `js/version.js` → 跑全部测试 → `git add -A && git commit && git push` → 等 Actions → 手机验证底部版本号。
 5. 若需扩展引擎，优先在 `analysis.js` 纯函数中实现并补充 `test/simulate.mjs` 断言；若扩展 UI，先加 `index.html` 结构与 `css/app.css` 样式，再在 `ui.js` 接线，并更新 `test/smoke.mjs`。

@@ -59,6 +59,7 @@ function showPage(name) {
   $$('.page').forEach(p => p.classList.toggle('active', p.id === `page-${name}`));
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === name));
   if (name === 'history') { refreshMeta().then(() => renderHistory()); }
+  if (name === 'compare') { refreshMeta().then(() => renderComparePicker()); }
   if (name === 'trend') { refreshMeta().then(() => renderTrend()); }
   if (name === 'profile') { refreshMeta().then(() => renderProfile()); }
   if (name === 'settings') renderWeights();
@@ -89,17 +90,20 @@ async function startRecording() {
   const driverInput = $('#in-driver').value.trim();
   const routeInput = $('#in-route').value.trim();
   const note = $('#in-note').value.trim();
+  if (!driverInput) { toast('请输入司机名称'); return; }
+  if (!routeInput) { toast('请输入线路名称'); return; }
+  if (!note) { toast('请输入线路备注'); return; }
   const driverBase = driverName(driverInput, '司机');
-  const routeBase = routeInput || '线路';
+  const routeBase = routeInput;
   const driver = driverBase;                      // 司机名称不带时间戳
-  const route = makeName(routeInput, '线路');     // 线路名 = 基础名（留空=线路）+ -年月日小时分钟
+  const route = makeName(routeInput, '线路');     // 线路名 = 线路名称 + -年月日小时分钟
   const sup = sensorSupport();
   if (!sup.motion || !sup.geo) { toast('传感器不可用，无法记录'); return; }
   if (sup.needsPermission) {
     const p = await requestMotionPermission();
     if (p !== 'granted') { toast('未获得运动传感器授权'); return; }
   }
-  // 记住司机/路线名称（下次预填，便于同司机/同路线多次记录）
+  // 记住司机/线路名称（下次预填，便于同司机/同线路多次记录）
   const s = store.loadSettings();
   s.lastDriverBase = driverBase; s.lastRouteBase = routeBase; store.saveSettings(s);
 
@@ -212,7 +216,7 @@ function renderMiniResult(session, r) {
 // ---------------- 历史 ----------------
 async function refreshMeta() {
   state.metas = await store.getAllMeta();
-  // datalist 与筛选用司机/路线名称（不含时间戳）
+  // datalist 与筛选用司机/线路名称（不含时间戳）
   const drivers = [...new Set(state.metas.map(m => m.driverBase))];
   const routes = [...new Set(state.metas.map(m => m.routeBase))];
   $('#driver-list').innerHTML = drivers.map(d => `<option value="${esc(d)}">`).join('');
@@ -223,6 +227,18 @@ async function refreshMeta() {
   fd.innerHTML = '<option value="">司机</option>' + drivers.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
   fr.value = [...fr.options].some(o => o.value === curR) ? curR : '';
   fd.value = [...fd.options].some(o => o.value === curD) ? curD : '';
+  renderComparePicker();
+}
+
+function renderComparePicker() {
+  const sa = $('#compare-a'), sb = $('#compare-b');
+  if (!sa || !sb) return;
+  const curA = sa.value, curB = sb.value;
+  const opts = '<option value="">请选择记录</option>' +
+    state.metas.map(m => `<option value="${esc(m.id)}">${esc(recordLabel(m))}</option>`).join('');
+  sa.innerHTML = opts; sb.innerHTML = opts;
+  sa.value = state.metas.some(m => m.id === curA) ? curA : '';
+  sb.value = state.metas.some(m => m.id === curB) ? curB : '';
 }
 
 function renderHistory() {
@@ -241,8 +257,8 @@ function renderHistory() {
     return `<div class="session ${sel ? 'selected' : ''}" data-id="${esc(m.id)}">
       <div class="check">${sel ? '✓' : ''}</div>
       <div class="info">
-        <div class="title">${esc(m.driverBase)} · ${esc(m.routeBase)} ${confBadge(m.confidence)}</div>
-        <div class="sub">${fmtDate(m.startedAt)} · ${(m.distance / 1000).toFixed(2)}km · ${fmtTime(m.duration)}${m.note ? ' · ' + esc(m.note) : ''}</div>
+        <div class="title">${esc(recordLabel(m))} ${confBadge(m.confidence)}</div>
+        <div class="sub">${(m.distance / 1000).toFixed(2)}km · ${fmtTime(m.duration)}${m.note ? ' · 线路备注：' + esc(m.note) : ''}</div>
       </div>
       <div class="score">${m.overall != null ? m.overall.toFixed(0) : '—'}</div>
       <button class="del" data-del="${esc(m.id)}" title="删除">🗑</button>
@@ -286,9 +302,16 @@ function updateCompareBtn() {
   btn.classList.toggle('hidden', state.selected.size !== 2);
 }
 
-async function doCompare() {
-  const ids = [...state.selected];
-  if (ids.length !== 2) { toast('请选两条记录'); return; }
+async function doCompare(idsArg) {
+  const ids = Array.isArray(idsArg) ? idsArg : [...state.selected];
+  if (ids.length !== 2) { toast('请选择两条记录'); return; }
+  if (ids[0] === ids[1]) { toast('请选择两条不同的记录'); return; }
+  const pairs = ids.map(id => state.metas.find(m => m.id === id));
+  if (pairs.every(Boolean) && pairs[0].routeBase !== pairs[1].routeBase) { toast('请选择同一条线路的两条记录'); return; }
+  state.selected = new Set(ids);
+  const ca = $('#compare-a'), cb = $('#compare-b');
+  if (ca && state.metas.some(m => m.id === ids[0])) ca.value = ids[0];
+  if (cb && state.metas.some(m => m.id === ids[1])) cb.value = ids[1];
   toast('正在对齐路线并计算…', 4000);
   const [sa, sb] = await Promise.all([store.getSession(ids[0]), store.getSession(ids[1])]);
   if (!sa || !sb) { toast('记录读取失败'); return; }
@@ -299,6 +322,13 @@ async function doCompare() {
   state.lastReport = report;
   renderReport(report);
   showPage('compare');
+}
+
+function compareFromPicker() {
+  const a = $('#compare-a').value, b = $('#compare-b').value;
+  if (!a || !b) { toast('请选择两条记录'); return; }
+  if (a === b) { toast('请选择两条不同的记录'); return; }
+  doCompare([a, b]);
 }
 
 // ---------------- 对比报告 ----------------
@@ -531,7 +561,7 @@ function renderReport(rp) {
   if (!window.L) showSimple();
 
   $('#btn-back-hist').addEventListener('click', () => showPage('history'));
-  $('#btn-recompare').addEventListener('click', doCompare);
+  $('#btn-recompare').addEventListener('click', compareFromPicker);
 }
 
 // ---------------- 演示数据 / 趋势 ----------------
@@ -546,6 +576,9 @@ async function doDemoCompare() {
     await store.putSession(s);
   }
   await refreshMeta();
+  state.selected = new Set([a.id, b.id]);
+  if ($('#compare-a')) $('#compare-a').value = a.id;
+  if ($('#compare-b')) $('#compare-b').value = b.id;
   const report = compareSessions(a, b, state.weights, [a, b]);
   if (report.error) { toast(report.error); return; }
   state.lastReport = report;
@@ -580,7 +613,7 @@ async function renderTrend() {
   const entries = [...groups.entries()].filter(([, arr]) => arr.length >= 2);
   const box = $('#trend-list');
   if (!entries.length) {
-    box.innerHTML = '<div class="card"><div class="empty">每位司机同路线至少 2 条记录才能看趋势。<br>可点上方「载入趋势演示数据」体验。</div></div>';
+    box.innerHTML = '<div class="card"><div class="empty">同一司机、同一线路至少 2 条记录才能看趋势。<br>可点上方「载入趋势演示数据」体验。</div></div>';
     return;
   }
   const w = normalizeWeights(state.weights);
@@ -816,8 +849,8 @@ function initHistoryTools() {
   });
   $('#filter-route').addEventListener('change', renderHistory);
   $('#filter-driver').addEventListener('change', renderHistory);
-  $('#btn-compare').addEventListener('click', doCompare);
-  $('#btn-go-history').addEventListener('click', () => showPage('history'));
+  $('#btn-compare').addEventListener('click', () => doCompare());
+  $('#btn-compare-run').addEventListener('click', compareFromPicker);
 }
 
 // ---------------- GitHub 同步 ----------------

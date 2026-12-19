@@ -26,15 +26,15 @@
         <div class="card" id="record-setup">
           <h2>开始记录</h2>
           <label>司机名称
-            <input id="in-driver" list="driver-list" placeholder="留空=司机；如：张三" autocomplete="off" />
+            <input id="in-driver" list="driver-list" placeholder="请输入司机名称，如：张三" autocomplete="off" />
             <datalist id="driver-list"></datalist>
           </label>
-          <label>路线名称
-            <input id="in-route" list="route-list" placeholder="留空=线路-时间戳；如：上班路线" autocomplete="off" />
+          <label>线路名称
+            <input id="in-route" list="route-list" placeholder="请输入线路名称，如：上班路线" autocomplete="off" />
             <datalist id="route-list"></datalist>
           </label>
-          <label>备注（可选）
-            <input id="in-note" placeholder="如：早高峰 / 雨天" autocomplete="off" />
+          <label>线路备注
+            <input id="in-note" placeholder="请输入线路备注，如：早高峰 / 雨天" autocomplete="off" />
           </label>
           <div class="hint" id="support-hint"></div>
           <button class="btn primary big" id="btn-start">● 开始记录</button>
@@ -108,7 +108,7 @@
             <select id="filter-route"><option value="">路线</option></select>
             <select id="filter-driver"><option value="">司机</option></select>
           </div>
-          <div class="hint">勾选两条<strong>同路线</strong>记录进行对比（建议同一司机多次记录以提升一致性评估）</div>
+          <div class="hint">每条记录由「司机名 · 线路名 · 时间戳」标记，可筛选、删除、导出/导入、拉取，或勾选两条<strong>同一线路</strong>记录对比。</div>
           <div id="session-list" class="session-list"></div>
           <button class="btn primary big hidden" id="btn-compare">对比所选两条 →</button>
         </div>
@@ -116,13 +116,23 @@
 
       <!-- ========== 对比页 ========== -->
       <section class="page" id="page-compare">
+        <div class="card" id="compare-picker">
+          <h2>选择对比记录</h2>
+          <p class="hint">选择两条<strong>同一线路</strong>的记录进行对比。每条记录以「司机名 · 线路名 · 时间戳」标记。</p>
+          <label>记录 A
+            <select id="compare-a"><option value="">请选择记录</option></select>
+          </label>
+          <label>记录 B
+            <select id="compare-b"><option value="">请选择记录</option></select>
+          </label>
+          <div class="row">
+            <button class="btn primary" id="btn-compare-run">开始对比</button>
+            <button class="btn" id="btn-demo-compare">生成演示对比</button>
+          </div>
+        </div>
         <div id="compare-empty" class="card">
           <h2>对比报告</h2>
-          <p class="hint">请先在「历史」页勾选两条同路线记录，再点击「对比所选」。也可以直接生成一份演示数据看看效果。</p>
-          <div class="row">
-            <button class="btn" id="btn-go-history">去选择记录</button>
-            <button class="btn primary" id="btn-demo-compare">生成演示对比</button>
-          </div>
+          <p class="hint">从上方选择两条同一线路的记录后点击「开始对比」，即可生成对比报告；也可以点击「生成演示对比」查看效果。</p>
         </div>
         <div id="compare-report" class="hidden"></div>
       </section>
@@ -131,7 +141,7 @@
       <section class="page" id="page-trend">
         <div class="card">
           <h2>多记录趋势</h2>
-          <p class="hint">同一司机、同路线多次记录的成绩变化（总分粗线 + 五维细线）。至少 2 条记录才显示趋势。</p>
+          <p class="hint">只针对<strong>同一司机、同一线路</strong>的多次记录分析成绩变化（总分粗线 + 五维细线）。同一司机同一线路至少 2 条记录才显示趋势。</p>
           <button class="btn small" id="btn-demo-trend">载入趋势演示数据</button>
         </div>
         <div id="trend-list"></div>
@@ -141,7 +151,7 @@
       <section class="page" id="page-profile">
         <div class="card">
           <h2>司机画像</h2>
-          <p class="hint">基于<strong>司机名称</strong>聚合该司机所有驾驶数据，只显示不同司机的画像（不按单条记录拆分）。点「查看画像」看单人详情；勾选两位司机可对比画像。</p>
+          <p class="hint">只针对<strong>同一司机</strong>进行画像分析：按司机名称聚合该司机所有记录，只显示不同司机的画像（不按单条记录拆分）。点「查看画像」看单人详情；勾选两位司机可对比画像。</p>
           <div class="row">
             <button class="btn small" id="btn-demo-profile">载入画像演示数据</button>
             <button class="btn primary small hidden" id="btn-profile-compare">对比所选画像</button>

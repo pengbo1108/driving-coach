@@ -76,8 +76,9 @@ check('支持提示已渲染', $('#support-hint').textContent.length > 0);
 check('品牌名为驾驶风格评估', $('.brand').textContent === '驾驶风格评估', $('.brand').textContent);
 check('品牌无小汽车图标', !$('.brand').textContent.includes('🚗'));
 check('底部版本号已渲染', /^v\d+\.\d+\.\d+/.test($('#version-stamp').textContent), $('#version-stamp').textContent);
-check('司机输入默认为空（留空用默认）', $('#in-driver').value === '');
-check('路线输入默认为空（留空用默认）', $('#in-route').value === '');
+check('司机名称输入默认为空', $('#in-driver').value === '');
+check('线路名称输入默认为空', $('#in-route').value === '');
+check('线路备注输入存在', !!$('#in-note'));
 check('GitHub 配置字段齐全', !!$('#gh-owner') && !!$('#gh-repo') && !!$('#gh-token') && !!$('#gh-branch') && !!$('#gh-auto'));
 check('拉取按钮存在', !!$('#btn-pull'));
 check('演示对比按钮存在', !!$('#btn-demo-compare'));
@@ -103,6 +104,8 @@ await sleep(60);
 check('历史页激活', $('#page-history').classList.contains('active'));
 let items = window.document.querySelectorAll('#session-list .session');
 check('渲染 2 条记录卡片', items.length === 2, `实际 ${items.length}`);
+const histTitles = [...window.document.querySelectorAll('#session-list .title')].map(el => el.textContent);
+check('历史记录标题=司机名+线路名+时间戳', histTitles.length === 2 && histTitles.every(t => t.includes('上班路线') && /\d{12}/.test(t)) && histTitles.some(t => t.includes('张三')) && histTitles.some(t => t.includes('李四')), histTitles.join(' | '));
 check('路线下拉默认项名称为路线', $('#filter-route').options[0].textContent === '路线', $('#filter-route').options[0].textContent);
 check('司机下拉默认项名称为司机', $('#filter-driver').options[0].textContent === '司机', $('#filter-driver').options[0].textContent);
 check('路线下拉选项不带时间戳', [...$('#filter-route').options].slice(1).every(o => !/-\d{12}$/.test(o.textContent)));
@@ -120,6 +123,9 @@ check('选中 2 条', window.document.querySelectorAll('#session-list .session.s
 check('对比按钮出现', !$('#btn-compare').classList.contains('hidden'));
 
 console.log('[4] 对比报告渲染');
+check('对比页有两条记录选择框', !!$('#compare-a') && !!$('#compare-b'));
+const cmpOpts = [...$('#compare-a').options].slice(1).map(o => o.textContent);
+check('对比页记录选项=司机名+线路名+时间戳', cmpOpts.length === 2 && cmpOpts.every(t => t.includes('上班路线') && /\d{12}/.test(t)), cmpOpts.join(' | '));
 $('#btn-compare').click();
 await sleep(250);
 check('对比页激活', $('#page-compare').classList.contains('active'));
@@ -138,6 +144,10 @@ const cardNames = [...report.querySelectorAll('.vs-card .name')].map(el => el.te
 check('对比记录名=司机名+线路名+时间戳', cardNames.length === 2 && cardNames.every(n => n.includes('上班路线') && /\d{12}/.test(n)) && cardNames.some(n => n.includes('张三')) && cardNames.some(n => n.includes('李四')), cardNames.join(' | '));
 check('含事件表或无事件提示', report.querySelectorAll('.event-table').length >= 1 || report.textContent.includes('无显著'));
 check('雷达图例已绘制', report.querySelector('#radar-legend').children.length === 2);
+$('#compare-a').value = metas[1].id; $('#compare-b').value = metas[0].id;
+$('#btn-recompare').click();
+await sleep(350);
+check('对比页下拉选择两条记录可生成对比报告', !$('#compare-report').classList.contains('hidden') && $('#compare-report').querySelectorAll('.vs-card').length === 2);
 
 console.log('[5] 设置页');
 $('.tab[data-page="settings"]').click();
@@ -165,7 +175,14 @@ const events = [
 ].sort((a, b) => a.t - b.t);
 
 $('.tab[data-page="record"]').click(); await sleep(30);
-$('#in-driver').value = '王五'; $('#in-route').value = '下班路线'; $('#in-note').value = '回放测试';
+$('#in-driver').value = ''; $('#in-route').value = ''; $('#in-note').value = '';
+$('#btn-start').click(); await sleep(30);
+check('未填司机名称不能开始记录', $('#record-live').classList.contains('hidden'));
+$('#in-driver').value = '王五'; $('#btn-start').click(); await sleep(30);
+check('未填线路名称不能开始记录', $('#record-live').classList.contains('hidden'));
+$('#in-route').value = '下班路线'; $('#btn-start').click(); await sleep(30);
+check('未填线路备注不能开始记录', $('#record-live').classList.contains('hidden'));
+$('#in-note').value = '回放测试';
 $('#btn-start').click(); await sleep(60);
 check('记录页进入实时状态', !$('#record-live').classList.contains('hidden'));
 check('G 值球 canvas 存在', !!$('#gball'));
@@ -197,6 +214,7 @@ const metas2 = await store.getAllMeta();
 check('新记录已入库（共3条）', metas2.length === 3, `实际 ${metas2.length}`);
 check('新记录司机正确', metas2.some(m => m.driverBase === '王五' && m.routeBase === '下班路线'));
 check('新记录司机名不带时间戳', metas2.some(m => m.driverBase === '王五' && m.driver === '王五'));
+check('新记录包含线路备注', metas2.some(m => m.driverBase === '王五' && m.note === '回放测试'));
 check('新记录线路名带时间戳后缀', metas2.some(m => m.routeBase === '下班路线' && /^下班路线-\d{12}$/.test(m.route)));
 const routeOpts = [...$('#filter-route').options].slice(1).map(o => o.textContent);
 check('筛选路线选项不含时间戳', routeOpts.includes('下班路线') && routeOpts.every(t => !/-\d{12}$/.test(t)), routeOpts.join('/'));
