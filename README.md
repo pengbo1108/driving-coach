@@ -193,6 +193,7 @@ driving-coach/
 ├── server.js             # 本地静态服务器（零依赖）
 ├── deploy.ps1            # 一键部署到 GitHub Pages
 ├── RESEARCH.md           # 市场/技术对标研究与优化依据（含来源）
+├── DESIGN.md             # 设计文档（架构/算法/数据模型/开发约定，供 Agent 接手）
 ├── .github/workflows/deploy.yml   # Pages 自动发布
 └── test/                 # gen / simulate / github / smoke
 ```
