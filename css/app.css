@@ -132,7 +132,7 @@ input:focus, select:focus { border-color: var(--accent); }
 .dim-nums { width: 78px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .dim-nums .wa { color: var(--a); } .dim-nums .wb { color: var(--b); }
 canvas { display: block; width: 100%; }
-.legend { display: flex; gap: 16px; justify-content: center; margin: 8px 0; font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; margin: 8px 0; font-size: 13px; }
 .legend-item { display: flex; align-items: center; gap: 6px; }
 .legend-item i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
 .section-title { font-size: 14px; font-weight: 700; margin: 18px 0 8px; color: var(--accent2); }

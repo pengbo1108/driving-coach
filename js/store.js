@@ -1,4 +1,5 @@
 // store.js — 本地存储（IndexedDB），数据全部留在手机本地，不上传
+import { baseName } from './naming.js';
 const DB_NAME = 'driving-coach';
 const DB_VER = 1;
 const STORE = 'sessions';
@@ -66,7 +67,8 @@ export async function getAllMeta() {
   const all = await getAllSessions();
   return all.map(s => ({
     id: s.id, driver: s.driver, route: s.route, note: s.note,
-    driverBase: s.driverBase || s.driver, routeBase: s.routeBase || s.route,
+    driverBase: baseName(s.driverBase || s.driver) || '司机',
+    routeBase: baseName(s.routeBase || s.route) || '线路',
     startedAt: s.startedAt, endedAt: s.endedAt,
     duration: s.meta?.duration, distance: s.meta?.distance,
     overall: s.meta?.overall, confidence: s.meta?.confidence,

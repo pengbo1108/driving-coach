@@ -1,5 +1,5 @@
 // profile.mjs — 命名规则 + 司机画像聚合纯函数测试
-import { formatTs, makeName, baseName } from '../js/naming.js';
+import { formatTs, driverName, makeName, baseName, recordLabel } from '../js/naming.js';
 import { buildProfile, compareProfiles } from '../js/profile.js';
 import { analyzeSession, DIMENSIONS, DEFAULT_WEIGHTS } from '../js/analysis.js';
 import { makeDemoSessions, makeDemoTrend } from '../js/demo.js';
@@ -10,13 +10,17 @@ const D = new Date(2026, 11, 20, 4, 40); // 2026-12-20 04:40
 
 console.log('[1] 命名规则');
 check('时间戳=年月日小时分钟', formatTs(D) === '202612200440', formatTs(D));
-check('输入基础名+后缀', makeName('张三', '司机', D) === '张三-202612200440');
+check('司机名称不带时间戳', driverName('张三', '司机') === '张三');
+check('司机留空用默认名称', driverName('  ', '司机') === '司机');
+check('线路输入基础名+后缀', makeName('张三', '司机', D) === '张三-202612200440');
 check('留空用默认司机', makeName('', '司机', D) === '司机-202612200440');
 check('空白用默认线路', makeName('   ', '线路', D) === '线路-202612200440');
 check('提取基础名(新格式)', baseName('张三-202612200440') === '张三');
 check('提取基础名(默认)', baseName('司机-202612200440') === '司机');
 check('无后缀不变', baseName('演示·平顺') === '演示·平顺');
 check('兼容旧格式', baseName('司机-1220-000627-386') === '司机');
+check('对比记录名=司机·线路·时间戳', recordLabel({ driverBase: '张三', routeBase: '上班路线', startedAt: D.getTime() }) === '张三 · 上班路线 · 202612200440', recordLabel({ driverBase: '张三', routeBase: '上班路线', startedAt: D.getTime() }));
+check('对比记录名兼容旧时间戳后缀', recordLabel({ driver: '张三-202612200440', route: '上班路线-202612200440', startedAt: D.getTime() }) === '张三 · 上班路线 · 202612200440');
 
 console.log('[2] 画像聚合');
 const sessions = [...makeDemoSessions(), ...makeDemoTrend()];

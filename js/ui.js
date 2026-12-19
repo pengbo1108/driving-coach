@@ -4,7 +4,7 @@ import { APP_VERSION, BUILD_DATE, APP_NAME } from './version.js';
 import * as store from './store.js';
 import * as github from './github.js';
 import { makeDemoSessions, makeDemoTrend } from './demo.js';
-import { makeName, baseName } from './naming.js';
+import { driverName, makeName, baseName, recordLabel } from './naming.js';
 import { buildProfile, compareProfiles } from './profile.js';
 import { Recorder, sensorSupport, requestMotionPermission } from './sensors.js';
 import { drawRadar, drawHeatmap, drawSpeedProfile, drawLegend, drawGBall, drawRouteMap, drawTrend, DIM_COLORS, COLORS } from './charts.js';
@@ -89,17 +89,17 @@ async function startRecording() {
   const driverInput = $('#in-driver').value.trim();
   const routeInput = $('#in-route').value.trim();
   const note = $('#in-note').value.trim();
-  const driverBase = driverInput || '司机';
+  const driverBase = driverName(driverInput, '司机');
   const routeBase = routeInput || '线路';
-  const driver = makeName(driverInput, '司机');   // 基础名（留空=司机）+ -年月日小时分钟
-  const route = makeName(routeInput, '线路');     // 基础名（留空=线路）+ -年月日小时分钟
+  const driver = driverBase;                      // 司机名称不带时间戳
+  const route = makeName(routeInput, '线路');     // 线路名 = 基础名（留空=线路）+ -年月日小时分钟
   const sup = sensorSupport();
   if (!sup.motion || !sup.geo) { toast('传感器不可用，无法记录'); return; }
   if (sup.needsPermission) {
     const p = await requestMotionPermission();
     if (p !== 'granted') { toast('未获得运动传感器授权'); return; }
   }
-  // 记住基础名（下次预填，便于同司机/同路线多次记录）
+  // 记住司机/路线名称（下次预填，便于同司机/同路线多次记录）
   const s = store.loadSettings();
   s.lastDriverBase = driverBase; s.lastRouteBase = routeBase; store.saveSettings(s);
 
@@ -201,7 +201,7 @@ function renderMiniResult(session, r) {
      <div class="dim-bars"><div class="dim-bar a"><i style="width:${scores[d.key]}%"></i></div></div>
      <div class="dim-nums">${scores[d.key].toFixed(0)}</div></div>`).join('');
   $('#mini-result').innerHTML = `
-    <div class="verdict"><div class="winner">${esc(session.driver)} · ${r.result.overall.toFixed(1)} 分</div>
+    <div class="verdict"><div class="winner">${esc(baseName(session.driver))} · ${r.result.overall.toFixed(1)} 分</div>
     <div class="margin">${esc(session.route)} · ${(r.quality.distance / 1000).toFixed(2)} km · ${fmtTime(r.quality.duration)} ${confBadge(r.quality.confidence)}</div></div>
     ${rows}
     <div class="section-title">改进建议</div>
@@ -212,22 +212,23 @@ function renderMiniResult(session, r) {
 // ---------------- 历史 ----------------
 async function refreshMeta() {
   state.metas = await store.getAllMeta();
-  // datalist 与筛选用基础名（去时间戳后缀）
+  // datalist 与筛选用司机/路线名称（不含时间戳）
   const drivers = [...new Set(state.metas.map(m => m.driverBase))];
   const routes = [...new Set(state.metas.map(m => m.routeBase))];
   $('#driver-list').innerHTML = drivers.map(d => `<option value="${esc(d)}">`).join('');
   $('#route-list').innerHTML = routes.map(d => `<option value="${esc(d)}">`).join('');
   const fr = $('#filter-route'), fd = $('#filter-driver');
   const curR = fr.value, curD = fd.value;
-  fr.innerHTML = '<option value="">全部路线</option>' + routes.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
-  fd.innerHTML = '<option value="">全部司机</option>' + drivers.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
-  fr.value = curR; fd.value = curD;
+  fr.innerHTML = '<option value="">路线</option>' + routes.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+  fd.innerHTML = '<option value="">司机</option>' + drivers.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  fr.value = [...fr.options].some(o => o.value === curR) ? curR : '';
+  fd.value = [...fd.options].some(o => o.value === curD) ? curD : '';
 }
 
 function renderHistory() {
   const fr = $('#filter-route').value, fd = $('#filter-driver').value;
   let list = state.metas;
-  if (fr) list = list.filter(m => m.routeBase === fr);
+  if (fr) list = list.filter(m => (m.routeBase || '').startsWith(fr));
   if (fd) list = list.filter(m => m.driverBase === fd);
   const box = $('#session-list');
   if (!list.length) {
@@ -274,7 +275,7 @@ function toggleSelect(id) {
     if (state.selected.size >= 2) { toast('最多选两条'); return; }
     // 同路线校验
     const others = [...state.selected].map(sid => state.metas.find(x => x.id === sid)).filter(Boolean);
-    if (others.length && others[0].routeBase !== m.routeBase) { toast('请选择同一条路线（基础名相同）的两条记录'); return; }
+    if (others.length && others[0].routeBase !== m.routeBase) { toast('请选择同一条路线的两条记录'); return; }
     state.selected.add(id);
   }
   renderHistory();
@@ -352,10 +353,12 @@ function renderReport(rp) {
   const box = $('#compare-report');
   box.classList.remove('hidden');
   const A = rp.A, B = rp.B;
+  const nameA = recordLabel(A.session), nameB = recordLabel(B.session);
+  const routeBaseA = baseName(A.session.routeBase || A.session.route);
   const sa = A.result.scores, sb = B.result.scores;
   const overallWinner = A.result.overall >= B.result.overall ? 'A' : 'B';
-  const winName = overallWinner === 'A' ? A.session.driver : B.session.driver;
-  const loseName = overallWinner === 'A' ? B.session.driver : A.session.driver;
+  const winName = overallWinner === 'A' ? nameA : nameB;
+  const loseName = overallWinner === 'A' ? nameB : nameA;
   const margin = Math.abs(A.result.overall - B.result.overall);
 
   // 各维度胜者
@@ -364,8 +367,8 @@ function renderReport(rp) {
   const bWins = dimWin.filter(x => x.w === 'B').map(x => x.d.name);
   const verdictShort = `🏆 ${esc(winName)} 综合更优`;
   let verdictDetail = `领先 ${margin.toFixed(1)} 分`;
-  if (aWins.length) verdictDetail += ` · ${esc(A.session.driver)} 赢 ${aWins.join('、')}`;
-  if (bWins.length) verdictDetail += ` · ${esc(B.session.driver)} 赢 ${bWins.join('、')}`;
+  if (aWins.length) verdictDetail += ` · ${esc(nameA)} 赢 ${aWins.join('、')}`;
+  if (bWins.length) verdictDetail += ` · ${esc(nameB)} 赢 ${bWins.join('、')}`;
   const chipsHtml = dimWin.map(({ d, w }) => `<span class="chip ${w === 'A' ? 'ca' : 'cb'}"><i></i>${d.name}</span>`).join('');
 
   const dimRows = dimWin.map(({ d, w, a, b }) => {
@@ -404,8 +407,8 @@ function renderReport(rp) {
       </div>
       <div class="fair-note">起点对齐偏移 ${f.offsetM}m · 用时 A ${fmtTime(f.durationA)} / B ${fmtTime(f.durationB)} · 停车差异箱 ${f.stopBins} 个（红绿灯/拥堵已尽量剔除）</div>
       <div class="fair-note">${f.singleRun ? '⚠ 每位司机仅 1 条记录，建议各多跑几次取统计，单次对比受路况影响较大' : '✓ 已纳入多次记录的一致性'}</div>
-      ${f.crossA ? `<div class="fair-note">${esc(A.session.driver)} 跨 ${f.crossA.runs} 次记录总分波动 σ=${f.crossA.sd.toFixed(1)}</div>` : ''}
-      ${f.crossB ? `<div class="fair-note">${esc(B.session.driver)} 跨 ${f.crossB.runs} 次记录总分波动 σ=${f.crossB.sd.toFixed(1)}</div>` : ''}
+      ${f.crossA ? `<div class="fair-note">${esc(nameA)} 跨 ${f.crossA.runs} 次记录总分波动 σ=${f.crossA.sd.toFixed(1)}</div>` : ''}
+      ${f.crossB ? `<div class="fair-note">${esc(nameB)} 跨 ${f.crossB.runs} 次记录总分波动 σ=${f.crossB.sd.toFixed(1)}</div>` : ''}
     </div>`;
 
   box.innerHTML = `
@@ -414,18 +417,18 @@ function renderReport(rp) {
         <div class="winner">${verdictShort}</div>
         <div class="margin">${verdictDetail}</div>
         <div class="chips">${chipsHtml}</div>
-        <div class="route-line">${esc(A.session.route)} · ${fmtDate(A.session.startedAt)}</div>
+        <div class="route-line">${esc(routeBaseA)} · ${fmtDate(A.session.startedAt)}</div>
       </div>
       <div class="vs-cards">
         <div class="vs-card a ${overallWinner === 'A' ? 'win' : ''}">
           <div class="crown">${overallWinner === 'A' ? '👑' : ''}</div>
-          <div class="name tag-a">${esc(A.session.driver)}</div>
+          <div class="name tag-a">${esc(nameA)}</div>
           <div class="total">${A.result.overall.toFixed(1)}</div>
           <div class="meta">${fmtDate(A.session.startedAt)} ${confBadge(A.quality.confidence)}</div>
         </div>
         <div class="vs-card b ${overallWinner === 'B' ? 'win' : ''}">
           <div class="crown">${overallWinner === 'B' ? '👑' : ''}</div>
-          <div class="name tag-b">${esc(B.session.driver)}</div>
+          <div class="name tag-b">${esc(nameB)}</div>
           <div class="total">${B.result.overall.toFixed(1)}</div>
           <div class="meta">${fmtDate(B.session.startedAt)} ${confBadge(B.quality.confidence)}</div>
         </div>
@@ -435,7 +438,7 @@ function renderReport(rp) {
     </div>
 
     <div class="card">
-      <div class="section-title">五维对比 <span class="st-sub">左蓝 ${esc(A.session.driver)} · 右橙 ${esc(B.session.driver)}</span></div>
+      <div class="section-title">五维对比 <span class="st-sub">左蓝 ${esc(nameA)} · 右橙 ${esc(nameB)}</span></div>
       ${dimRows}
       <p class="hint">权重：${DIMENSIONS.map(d => `${d.name} ${(normalizeWeights(state.weights)[d.key] * 100).toFixed(0)}%`).join(' · ')}（设置页可调）</p>
     </div>
@@ -463,25 +466,25 @@ function renderReport(rp) {
 
     <div class="card">
       <div class="section-title">显著事件 <span class="st-sub">按强度前 6</span></div>
-      <div class="ev-head"><span class="tag-a">${esc(A.session.driver)}（${A.result.events.length} 个）</span></div>
+      <div class="ev-head"><span class="tag-a">${esc(nameA)}（${A.result.events.length} 个）</span></div>
       ${evTable(A.result, 'tag-a')}
-      <div class="ev-head"><span class="tag-b">${esc(B.session.driver)}（${B.result.events.length} 个）</span></div>
+      <div class="ev-head"><span class="tag-b">${esc(nameB)}（${B.result.events.length} 个）</span></div>
       ${evTable(B.result, 'tag-b')}
     </div>
 
     <div class="card">
       <div class="section-title">改进建议 <span class="st-sub">按优先级</span></div>
-      <div class="ev-head"><span class="tag-a">${esc(A.session.driver)}</span></div>
+      <div class="ev-head"><span class="tag-a">${esc(nameA)}</span></div>
       ${sugList(A.result, 'tag-a')}
-      <div class="ev-head"><span class="tag-b">${esc(B.session.driver)}</span></div>
+      <div class="ev-head"><span class="tag-b">${esc(nameB)}</span></div>
       ${sugList(B.result, 'tag-b')}
     </div>
 
     <div class="card">
       <div class="section-title">参考指标 <span class="st-sub">ISO 2631 / TU Delft</span></div>
       <div class="ref-metrics">
-        <div><span class="tag-a">${esc(A.session.driver)}</span><p>${refRow(A.result)}</p></div>
-        <div><span class="tag-b">${esc(B.session.driver)}</span><p>${refRow(B.result)}</p></div>
+        <div><span class="tag-a">${esc(nameA)}</span><p>${refRow(A.result)}</p></div>
+        <div><span class="tag-b">${esc(nameB)}</span><p>${refRow(B.result)}</p></div>
       </div>
       <p class="hint">Macc/Mjerk：平均绝对加速度/加加速度；VDV：振动剂量（四次方，对冲击敏感）；晕车剂量：0.1–0.5Hz 水平低频分量；激进占比：|纵向|&gt;0.3g 或 |横向|&gt;0.35g 的时间比例。</p>
     </div>
@@ -499,16 +502,16 @@ function renderReport(rp) {
   requestAnimationFrame(() => {
     const labels = DIMENSIONS.map(d => d.name);
     drawRadar($('#radar'), labels, [
-      { name: A.session.driver, color: COLORS.A, values: DIMENSIONS.map(d => sa[d.key]) },
-      { name: B.session.driver, color: COLORS.B, values: DIMENSIONS.map(d => sb[d.key]) },
+      { name: nameA, color: COLORS.A, values: DIMENSIONS.map(d => sa[d.key]) },
+      { name: nameB, color: COLORS.B, values: DIMENSIONS.map(d => sb[d.key]) },
     ]);
-    drawLegend($('#radar-legend'), [{ name: A.session.driver, color: COLORS.A }, { name: B.session.driver, color: COLORS.B }]);
+    drawLegend($('#radar-legend'), [{ name: nameA, color: COLORS.A }, { name: nameB, color: COLORS.B }]);
     drawRouteMap($('#routemap'), { seriesA: A.series, seriesB: B.series, matched: rp.matched, off: rp.off });
-    drawLegend($('#route-legend'), [{ name: A.session.driver + ' 更优', color: COLORS.A }, { name: B.session.driver + ' 更优', color: COLORS.B }, { name: '相当', color: '#90a4ae' }]);
+    drawLegend($('#route-legend'), [{ name: nameA + ' 更优', color: COLORS.A }, { name: nameB + ' 更优', color: COLORS.B }, { name: '相当', color: '#90a4ae' }]);
     drawHeatmap($('#heatmap'), rp.matched);
-    drawLegend($('#heat-legend'), [{ name: A.session.driver + ' 更优', color: COLORS.A }, { name: B.session.driver + ' 更优', color: COLORS.B }, { name: '相当', color: COLORS.tie }]);
+    drawLegend($('#heat-legend'), [{ name: nameA + ' 更优', color: COLORS.A }, { name: nameB + ' 更优', color: COLORS.B }, { name: '相当', color: COLORS.tie }]);
     drawSpeedProfile($('#speedprofile'), A.series, B.series, rp.off);
-    drawLegend($('#speed-legend'), [{ name: A.session.driver, color: COLORS.A }, { name: B.session.driver, color: COLORS.B }]);
+    drawLegend($('#speed-legend'), [{ name: nameA, color: COLORS.A }, { name: nameB, color: COLORS.B }]);
     buildStreetMap(rp);
   });
 
@@ -539,7 +542,7 @@ async function doDemoCompare() {
   for (const s of [a, b]) {
     const r = analyzeSession(s, state.weights);
     if (r.error) { toast('演示生成失败：' + r.error); return; }
-    s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores };
+    s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores, driverBase: s.driverBase, routeBase: s.routeBase };
     await store.putSession(s);
   }
   await refreshMeta();
@@ -558,7 +561,7 @@ async function doDemoTrend() {
   for (const s of sessions) {
     const r = analyzeSession(s, state.weights);
     if (r.error) continue;
-    s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores };
+    s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores, driverBase: s.driverBase, routeBase: s.routeBase };
     await store.putSession(s);
   }
   await refreshMeta();
@@ -626,7 +629,7 @@ const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
 const analysisCache = new Map();
 async function analyzeDriverSessions(driverBase) {
   const all = await store.getAllSessions();
-  const sessions = all.filter(s => (s.driverBase || baseName(s.driver)) === driverBase);
+  const sessions = all.filter(s => baseName(s.driverBase || s.driver) === baseName(driverBase));
   const runs = [];
   for (const s of sessions) {
     let r = analysisCache.get(s.id);
@@ -874,7 +877,7 @@ async function doPull() {
 async function init() {
   const s = store.loadSettings();
   if (s.weights) state.weights = { ...DEFAULT_WEIGHTS, ...s.weights };
-  $('#in-driver').value = s.lastDriverBase || '';        // 留空则记录时用 司机-时间戳
+  $('#in-driver').value = s.lastDriverBase || '';        // 留空则记录时用 司机（不带时间戳）
   $('#in-route').value = s.lastRouteBase || '';          // 留空则记录时用 线路-时间戳
   $('#version-stamp').textContent = `v${APP_VERSION} · ${BUILD_DATE}`;
   document.title = APP_NAME;

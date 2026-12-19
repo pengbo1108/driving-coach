@@ -25,11 +25,11 @@
       <section class="page active" id="page-record">
         <div class="card" id="record-setup">
           <h2>开始记录</h2>
-          <label>司机基础名
-            <input id="in-driver" list="driver-list" placeholder="留空=司机-时间戳；如：张三" autocomplete="off" />
+          <label>司机名称
+            <input id="in-driver" list="driver-list" placeholder="留空=司机；如：张三" autocomplete="off" />
             <datalist id="driver-list"></datalist>
           </label>
-          <label>路线基础名
+          <label>路线名称
             <input id="in-route" list="route-list" placeholder="留空=线路-时间戳；如：上班路线" autocomplete="off" />
             <datalist id="route-list"></datalist>
           </label>
@@ -105,8 +105,8 @@
             </div>
           </div>
           <div class="filter-row">
-            <select id="filter-route"><option value="">全部路线</option></select>
-            <select id="filter-driver"><option value="">全部司机</option></select>
+            <select id="filter-route"><option value="">路线</option></select>
+            <select id="filter-driver"><option value="">司机</option></select>
           </div>
           <div class="hint">勾选两条<strong>同路线</strong>记录进行对比（建议同一司机多次记录以提升一致性评估）</div>
           <div id="session-list" class="session-list"></div>
@@ -141,7 +141,7 @@
       <section class="page" id="page-profile">
         <div class="card">
           <h2>司机画像</h2>
-          <p class="hint">基于<strong>同名司机</strong>（自动去掉时间戳后缀）的所有驾驶数据聚合分析。点「查看画像」看单人详情；勾选两位司机可对比画像。</p>
+          <p class="hint">基于<strong>司机名称</strong>聚合该司机所有驾驶数据，只显示不同司机的画像（不按单条记录拆分）。点「查看画像」看单人详情；勾选两位司机可对比画像。</p>
           <div class="row">
             <button class="btn small" id="btn-demo-profile">载入画像演示数据</button>
             <button class="btn primary small hidden" id="btn-profile-compare">对比所选画像</button>

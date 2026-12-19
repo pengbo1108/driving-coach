@@ -16,6 +16,8 @@
 //   5) 按累计距离分箱（10m），两次记录按距离对齐后只在共同路段上计分
 // ============================================================
 
+import { baseName } from './naming.js';
+
 export const FS = 20;            // 分析重采样频率 Hz
 export const BIN_M = 10;         // 路线对齐距离箱（米）
 export const GEO_TOL_M = 45;     // 共同路段地理邻近阈值（米）：超过视为不同道路，不参与对比
@@ -764,10 +766,12 @@ export function compareSessions(sessionA, sessionB, weights, allSessions) {
   const resA = computeMetrics(A, maskA, weights);
   const resB = computeMetrics(B, maskB, weights);
 
-  // 跨记录一致性：同司机同路线的其他记录
+  // 跨记录一致性：同司机同路线（基础名）的其他记录
   function crossRun(session, selfRes) {
     if (!allSessions || !allSessions.length) return null;
-    const others = allSessions.filter(s => s.id !== session.id && s.driver === session.driver && s.route === session.route);
+    const keyOf = s => `${baseName(s.driverBase || s.driver)}||${baseName(s.routeBase || s.route)}`;
+    const key = keyOf(session);
+    const others = allSessions.filter(s => s.id !== session.id && keyOf(s) === key);
     if (!others.length) return null;
     const overalls = [selfRes.overall];
     for (const o of others.slice(0, 6)) {
@@ -807,8 +811,8 @@ export function compareSessions(sessionA, sessionB, weights, allSessions) {
   fairness.confidence = confidence;
 
   return {
-    A: { session: { id: sessionA.id, driver: sessionA.driver, route: sessionA.route, startedAt: sessionA.startedAt }, result: resA, quality: A.quality, series: A },
-    B: { session: { id: sessionB.id, driver: sessionB.driver, route: sessionB.route, startedAt: sessionB.startedAt }, result: resB, quality: B.quality, series: B },
+    A: { session: { id: sessionA.id, driver: sessionA.driver, route: sessionA.route, driverBase: sessionA.driverBase || sessionA.driver, routeBase: sessionA.routeBase || sessionA.route, startedAt: sessionA.startedAt }, result: resA, quality: A.quality, series: A },
+    B: { session: { id: sessionB.id, driver: sessionB.driver, route: sessionB.route, driverBase: sessionB.driverBase || sessionB.driver, routeBase: sessionB.routeBase || sessionB.route, startedAt: sessionB.startedAt }, result: resB, quality: B.quality, series: B },
     matched, off, winsA, winsB, fairness,
   };
 }
