@@ -3,7 +3,7 @@
 // 三种驾驶风格 × 任意安装姿态，验证标定、五维排序、姿态不变性、距离对齐。
 // 运行：node test/simulate.mjs
 // ============================================================
-import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, BumpMeter } from '../js/analysis.js';
+import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, BumpMeter, generateSuggestions } from '../js/analysis.js';
 import { drive, toSession, M1, M2, matVec, resetSeed } from './gen.mjs';
 
 let failures = 0, checks = 0;
@@ -95,6 +95,17 @@ console.log('\n[7] 地理邻近聚焦（不同道路自动排除）');
   const cmpShift = compareSessions(sSmooth, sShift, DEFAULT_WEIGHTS, null);
   check('横移950m后共同路段趋零', cmpShift.matched.length < cmp.matched.length * 0.1, `${cmpShift.matched.length} vs ${cmp.matched.length}`);
   check('同路线共同路段仍充足', cmp.matched.length > 100, `${cmp.matched.length}`);
+}
+
+console.log('\n[8] ISO 2631 指标与改进建议');
+{
+  const mj = rJerky.result.metrics, ms = rSmooth.result.metrics;
+  check('激进时间占比: 激进 > 平顺', mj.aggressiveTimeFrac > ms.aggressiveTimeFrac, `${(mj.aggressiveTimeFrac * 100).toFixed(1)}% vs ${(ms.aggressiveTimeFrac * 100).toFixed(1)}%`);
+  check('VDV / 晕车剂量 / Wk 已计算', isFinite(mj.vdv) && isFinite(mj.msDose) && isFinite(mj.wkRMS));
+  check('Macc / Mjerk 已计算', isFinite(mj.macc) && isFinite(mj.mjerk));
+  const sugJ = generateSuggestions(rJerky.result), sugS = generateSuggestions(rSmooth.result);
+  check('激进司机生成改进建议', sugJ.length > 0 && sugJ[0].tip.length > 0, `${sugJ.length}条`);
+  check('平顺司机建议不激进司机多', sugS.length <= sugJ.length, `${sugS.length} vs ${sugJ.length}`);
 }
 
 console.log(`\n结果: ${checks - failures}/${checks} 通过`);

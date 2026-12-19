@@ -106,20 +106,29 @@ function biquadFilter(x, coef) {
   return y;
 }
 // 零相位滤波（前向+后向），边缘反射填充
-function filtfilt(x, fc, fs) {
-  const pad = Math.min(x.length, Math.ceil(fs / fc) * 2);
+function filtfiltCoef(x, coef, fs, fRef) {
+  const pad = Math.min(x.length, Math.ceil(fs / Math.max(fRef, 0.1)) * 2);
   if (x.length < 4) return [...x];
   const p = new Array(x.length + 2 * pad);
   for (let i = 0; i < pad; i++) {
     p[i] = x[Math.min(pad - i, x.length - 1)];
     p[pad + x.length + i] = x[Math.max(x.length - 2 - i, 0)];
   }
-  for (let i = 0; i < x.length; i++) p[pad + i] = x[i];
-  const coef = biquadLP(fc, fs);
+  for (let i = 0; i < x.length; i++) p[pad + i] = isFinite(x[i]) ? x[i] : 0;
   const f1 = biquadFilter(p, coef);
   const f2 = biquadFilter(f1.reverse(), coef).reverse();
   return f2.slice(pad, pad + x.length);
 }
+function filtfilt(x, fc, fs) { return filtfiltCoef(x, biquadLP(fc, fs), fs, fc); }
+// RBJ 带通（峰值增益归一），用于 ISO 2631 风格频率加权
+function biquadBP(f0, Q, fs) {
+  const w0 = 2 * Math.PI * f0 / fs, cw = Math.cos(w0), sw = Math.sin(w0);
+  const alpha = sw / (2 * Q);
+  const b0 = alpha / Q, b1 = 0, b2 = -alpha / Q;
+  const a0 = 1 + alpha, a1 = -2 * cw, a2 = 1 - alpha;
+  return { b: [b0 / a0, b1 / a0, b2 / a0], a: [1, a1 / a0, a2 / a0] };
+}
+function filtfiltBP(x, f0, Q, fs) { return filtfiltCoef(x, biquadBP(f0, Q, fs), fs, f0); }
 function movingAvg(x, win) {
   const y = new Array(x.length); const h = Math.floor(win / 2);
   for (let i = 0; i < x.length; i++) {
@@ -455,7 +464,7 @@ function findEpisodes(series, mask) {
 
 // ---------------- 指标与评分 ----------------
 function computeMetrics(series, mask, weights = DEFAULT_WEIGHTS) {
-  const { n, speed, speedStop, dist, aLon, aLonCausal, aLat, jerkLon, jerkLat, vib, valid, inStop, stops, fs } = series;
+  const { n, speed, speedStop, dist, aLon, aLonCausal, aLat, aVert, jerkLon, jerkLat, vib, valid, inStop, stops, fs } = series;
   const mov = [], idxMov = [];
   for (let i = 0; i < n; i++) {
     if (mask[i] && valid[i] && !inStop[i] && speed[i] > 1.5) { mov.push(i); idxMov.push(i); }
@@ -495,14 +504,35 @@ function computeMetrics(series, mask, weights = DEFAULT_WEIGHTS) {
     if (v != null) nods.push(v);
   }
   const stopNod = nods.length ? mean(nods) : 0;
+  // ---- ISO 2631 风格频率加权舒适 + 晕车剂量 + 参考指标 ----
+  // Wk 近似（竖直，人对 ~4–8Hz 最敏感）；Wf 近似（水平 0.1–0.5Hz 致晕车）；冲击用 VDV（四次方）
+  const vertFilled = (aVert || []).map(v => isFinite(v) ? v : 0);
+  const wk = filtfiltBP(vertFilled, 5, 0.8, fs);
+  const wkMov = pick(wk, idxMov);
+  const wkRMS = rms(wkMov);
+  const wkPeak = wkMov.length ? Math.max(...wkMov.map(Math.abs)) : 0;
+  const crest = wkRMS > 1e-6 ? wkPeak / wkRMS : 0;
+  const vdv = wkMov.length ? Math.pow(mean(wkMov.map(v => v ** 4)) * Math.max(movTime, 0.1), 0.25) : 0;
+  const msLon = filtfiltBP(aLon.map(v => isFinite(v) ? v : 0), 0.3, 0.7, fs);
+  const msLat = filtfiltBP(aLat.map(v => isFinite(v) ? v : 0), 0.3, 0.7, fs);
+  const msDose = Math.sqrt(rms(pick(msLon, idxMov)) ** 2 + rms(pick(msLat, idxMov)) ** 2);
+  // TU Delft 参考指标：平均绝对加速度 / 平均绝对加加速度
+  const macc = mean(pick(aLon, idxMov).map(Math.abs));
+  const mjerk = mean(pick(jerkLon, idxMov).map(Math.abs));
+  // 激进状态时间占比（|纵向|>0.3g 或 |横向|>0.35g）——比单纯计数更能反映持续风格
+  let aggrN = 0; for (const i of idxMov) if (Math.abs(aLon[i]) > 2.94 || Math.abs(aLat[i]) > 3.43) aggrN++;
+  const aggressiveTimeFrac = idxMov.length ? aggrN / idxMov.length : 0;
+
   const comfortSub = {
     jerkLon: 0.5 * scoreMap(jLonRMS, 0.35, 2.0) + 0.5 * scoreMap(jLonP90, 1.0, 4.5),
     jerkLat: 0.5 * scoreMap(jLatRMS, 0.30, 1.6) + 0.5 * scoreMap(jLatP90, 0.8, 3.0),
     latP95: scoreMap(latP95, 1.2, 3.2),
     stopNod: scoreMap(stopNod, 0.3, 1.6),
     vibration: scoreMap(vibRMS, 0.15, 0.8),
+    iso: 0.5 * scoreMap(wkRMS, 0.1, 0.8) + 0.3 * scoreMap(msDose, 0.15, 1.2) + 0.2 * scoreMap(vdv, 0.3, 2.5),
   };
-  const comfort = 0.30 * comfortSub.jerkLon + 0.20 * comfortSub.jerkLat + 0.20 * comfortSub.latP95 + 0.25 * comfortSub.stopNod + 0.05 * comfortSub.vibration;
+  const comfortBase = 0.30 * comfortSub.jerkLon + 0.20 * comfortSub.jerkLat + 0.20 * comfortSub.latP95 + 0.25 * comfortSub.stopNod + 0.05 * comfortSub.vibration;
+  const comfort = 0.75 * comfortBase + 0.25 * comfortSub.iso;
 
   // ---- 干脆 ----
   const eps = findEpisodes(series, mask);
@@ -598,8 +628,9 @@ function computeMetrics(series, mask, weights = DEFAULT_WEIGHTS) {
     hardEvents: scoreMap(hardPerKm, 0, 5),
     latMax: scoreMap(latMax, 2.5, 4.5),
     speedSteady: scoreMap(speedCV, 0.08, 0.30),
+    aggressiveTime: scoreMap(aggressiveTimeFrac, 0, 0.15),
   };
-  const safety = 0.55 * safetySub.hardEvents + 0.25 * safetySub.latMax + 0.20 * safetySub.speedSteady;
+  const safety = 0.45 * safetySub.hardEvents + 0.20 * safetySub.latMax + 0.15 * safetySub.speedSteady + 0.20 * safetySub.aggressiveTime;
 
   // ---- 效率 ----
   // 无谓加减速：刹车前 30s 内有加速片段；完全停稳的刹车（红绿灯）除非紧跟加速（<8s）否则不算
@@ -648,6 +679,7 @@ function computeMetrics(series, mask, weights = DEFAULT_WEIGHTS) {
     subscores: { comfort: comfortSub, crisp: crispSub, safety: safetySub, efficiency: effSub },
     metrics: {
       km, movTime, jLonRMS, jLatRMS, jLonP90, jLatP90, latP95, latMax, vibRMS, stopNod,
+      wkRMS, vdv, crest, msDose, macc, mjerk, aggressiveTimeFrac,
       busyPerKm, pumpRatio, accelSustain, hesPerKm, exitLatency,
       hardPerKm, speedCV, wastedPerKm, cyclesPerKm, idleRatio,
       meanSpeed: mov.length ? mean(pick(speed, idxMov)) * 3.6 : 0,
@@ -676,7 +708,29 @@ export function analyzeSession(session, weights) {
   return { series, result, quality: series.quality };
 }
 
-// ---------------- 双记录对比（距离对齐，只在共同路段计分） ----------------
+// ---------------- 可执行改进建议（对标 Volvo Safety Coach / Nexar） ----------------
+export function generateSuggestions(result) {
+  const m = result.metrics, s = result.scores;
+  const out = [];
+  const add = (dim, priority, tip) => out.push({ dim, priority, tip });
+  if (m.stopNod > 1.0) add('舒适', m.stopNod, '刹停点头偏多：临近停稳前 1–2 秒渐进松刹车，让减速度平滑归零，乘客不「点头」。');
+  if (m.jLonP90 > 3.0 || m.jLonRMS > 1.2) add('舒适', Math.max(m.jLonP90 / 3, m.jLonRMS), '纵向顿挫明显：油门/刹车过渡更线性，避免猛踩猛松。');
+  if (m.msDose > 0.6) add('舒适', m.msDose, '低频晃动偏多（易致晕车）：减少频繁补油与忽快忽慢，尽量保持匀速。');
+  if (m.latP95 > 2.5) add('舒适', m.latP95 / 2, '过弯横向加速度偏大：入弯前提前减速，弯中少急打方向。');
+  if (m.busyPerKm > 5) add('干脆', m.busyPerKm / 5, '油门反复偏多：一次给油到位，避免频繁松油再补。');
+  if (m.pumpRatio > 0.3) add('干脆', m.pumpRatio * 3, '点刹偏多：预判路况，用一次连续制动代替反复点刹。');
+  if (m.hesPerKm > 2) add('干脆', m.hesPerKm / 2, '油门↔刹车交替频繁：提前预判，减少无谓的加油-刹车切换。');
+  if (m.exitLatency > 3) add('干脆', m.exitLatency / 3, '出弯给油偏慢：出弯后果断提速，减少拖沓。');
+  if (m.hardPerKm > 2) add('平稳安全', m.hardPerKm / 2, '急刹/急加速/急弯偏多：拉大跟车距离、提前预判路况。');
+  if (m.aggressiveTimeFrac > 0.05) add('平稳安全', m.aggressiveTimeFrac * 20, '激进驾驶时间占比偏高：更多时间保持平稳车速。');
+  if (m.wastedPerKm > 150 || m.cyclesPerKm > 3) add('效率', Math.max(m.wastedPerKm / 150, m.cyclesPerKm / 3), '无谓加减速偏多：预判红灯与车流，减少「冲了又刹」。');
+  if (s.consistency < 60) add('一致性', (60 - s.consistency) / 30, '表现波动较大：保持稳定的驾驶节奏，避免忽好忽坏。');
+  out.sort((a, b) => b.priority - a.priority);
+  if (!out.length) out.push({ dim: '综合', priority: 0, tip: '整体平稳果断，继续保持！👍' });
+  return out.slice(0, 5);
+}
+
+// ---------------- 双记录对比（地理最近邻，聚焦共同路段） ----------------
 export function compareSessions(sessionA, sessionB, weights, allSessions) {
   const pa = preprocess(sessionA), pb = preprocess(sessionB);
   if (pa.error) return { error: '记录 A：' + pa.error };

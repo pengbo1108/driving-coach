@@ -1,5 +1,5 @@
 // ui.js — 界面主控：记录 / 历史 / 对比报告 / 设置
-import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalizeWeights, THRESHOLDS, GEO_TOL_M, BIN_M } from './analysis.js';
+import { analyzeSession, compareSessions, DIMENSIONS, DEFAULT_WEIGHTS, normalizeWeights, THRESHOLDS, GEO_TOL_M, BIN_M, generateSuggestions } from './analysis.js';
 import { APP_VERSION, BUILD_DATE, APP_NAME } from './version.js';
 import * as store from './store.js';
 import * as github from './github.js';
@@ -196,6 +196,8 @@ function renderMiniResult(session, r) {
     <div class="verdict"><div class="winner">${esc(session.driver)} · ${r.result.overall.toFixed(1)} 分</div>
     <div class="margin">${esc(session.route)} · ${(r.quality.distance / 1000).toFixed(2)} km · ${fmtTime(r.quality.duration)} ${confBadge(r.quality.confidence)}</div></div>
     ${rows}
+    <div class="section-title">改进建议</div>
+    ${generateSuggestions(r.result).map(s => `<div class="sug"><span class="sug-dim tag-a">${s.dim}</span><span>${esc(s.tip)}</span></div>`).join('')}
     <p class="hint">单条记录仅供自检；要评判谁更好，请在历史页再记一条同路线记录后对比。</p>`;
 }
 
@@ -379,6 +381,8 @@ function renderReport(rp) {
     return `<table class="event-table"><tr><th>类型</th><th>位置</th><th>强度</th><th>车速</th></tr>
       ${evs.map(e => `<tr><td class="${tag}">${e.type}</td><td>${(e.dist / 1000).toFixed(2)}km</td><td class="sev">${Math.abs(e.peak).toFixed(1)}</td><td>${e.speed.toFixed(0)}km/h</td></tr>`).join('')}</table>`;
   };
+  const sugList = (res, tag) => generateSuggestions(res).map(s => `<div class="sug"><span class="sug-dim ${tag}">${s.dim}</span><span>${esc(s.tip)}</span></div>`).join('');
+  const refRow = res => `Macc ${res.metrics.macc.toFixed(2)} · Mjerk ${res.metrics.mjerk.toFixed(2)} · VDV ${res.metrics.vdv.toFixed(2)} · 晕车剂量 ${res.metrics.msDose.toFixed(2)} · 激进占比 ${(res.metrics.aggressiveTimeFrac * 100).toFixed(1)}%`;
 
   const f = rp.fairness;
   const confName = { high: '高', medium: '中', low: '低' }[f.confidence];
@@ -455,6 +459,23 @@ function renderReport(rp) {
       ${evTable(A.result, 'tag-a')}
       <div class="ev-head"><span class="tag-b">${esc(B.session.driver)}（${B.result.events.length} 个）</span></div>
       ${evTable(B.result, 'tag-b')}
+    </div>
+
+    <div class="card">
+      <div class="section-title">改进建议 <span class="st-sub">按优先级</span></div>
+      <div class="ev-head"><span class="tag-a">${esc(A.session.driver)}</span></div>
+      ${sugList(A.result, 'tag-a')}
+      <div class="ev-head"><span class="tag-b">${esc(B.session.driver)}</span></div>
+      ${sugList(B.result, 'tag-b')}
+    </div>
+
+    <div class="card">
+      <div class="section-title">参考指标 <span class="st-sub">ISO 2631 / TU Delft</span></div>
+      <div class="ref-metrics">
+        <div><span class="tag-a">${esc(A.session.driver)}</span><p>${refRow(A.result)}</p></div>
+        <div><span class="tag-b">${esc(B.session.driver)}</span><p>${refRow(B.result)}</p></div>
+      </div>
+      <p class="hint">Macc/Mjerk：平均绝对加速度/加加速度；VDV：振动剂量（四次方，对冲击敏感）；晕车剂量：0.1–0.5Hz 水平低频分量；激进占比：|纵向|&gt;0.3g 或 |横向|&gt;0.35g 的时间比例。</p>
     </div>
 
     <div class="card">

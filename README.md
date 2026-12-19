@@ -113,6 +113,8 @@ node server.js          # 默认 8080，零依赖
 - **舒适与干脆有时冲突**，故用雷达图分维度呈现而非单一排名。
 - 事件阈值：急刹 < −3.0 m/s²，急加速 > 2.8 m/s²，急弯 > 3.2 m/s²。
 - **刹停点头**：锚定停稳前最后一段明显制动的减速度（因果滤波，避免零相位滤波把松刹车动作向前涂抹）。
+- **ISO 2631 风格舒适**（v1.6.0）：竖直 Wk 频率加权 RMS、水平 0.1–0.5Hz **晕车剂量**、冲击 **VDV（四次方）**；并报告 **Macc/Mjerk** 与**激进时间占比**。详见 [RESEARCH.md](RESEARCH.md)。
+- **可执行改进建议**（v1.6.0）：按优先级给出针对性改进话术（对标 Volvo Safety Coach / Nexar）。
 
 ---
 
@@ -149,9 +151,9 @@ node server.js          # 默认 8080，零依赖
 ## 十、测试
 
 ```bash
-node test/simulate.mjs   # 引擎仿真：3 风格 × 任意姿态 + 颠簸度 + 地理聚焦，24 项
+node test/simulate.mjs   # 引擎仿真：3 风格 × 任意姿态 + 颠簸度 + 地理聚焦 + ISO/建议，29 项
 node test/github.mjs     # GitHub 同步纯函数（Base64/路径/树体），12 项
-node test/smoke.mjs      # 浏览器级集成（jsdom）：记录→历史→对比→趋势→演示→G值球→地图，47 项
+node test/smoke.mjs      # 浏览器级集成（jsdom）：记录→历史→对比→趋势→演示→G值球→地图→建议，49 项
 ```
 冒烟测试需开发依赖：`pnpm install`（或 `npm install`）。**App 运行零依赖**。
 
@@ -185,6 +187,7 @@ driving-coach/
 ├── sw.js / manifest.webmanifest / icons/
 ├── server.js             # 本地静态服务器（零依赖）
 ├── deploy.ps1            # 一键部署到 GitHub Pages
+├── RESEARCH.md           # 市场/技术对标研究与优化依据（含来源）
 ├── .github/workflows/deploy.yml   # Pages 自动发布
 └── test/                 # gen / simulate / github / smoke
 ```

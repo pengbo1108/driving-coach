@@ -173,6 +173,12 @@ canvas { display: block; width: 100%; }
 .stat b { display: block; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 10.5px; color: var(--muted); }
 .fair-note { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+.sug { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 6px 0; line-height: 1.5; }
+.sug-dim { flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: var(--card2); border: 1px solid var(--line); }
+.ref-metrics { display: flex; flex-direction: column; gap: 8px; }
+.ref-metrics > div { background: var(--card2); border-radius: 10px; padding: 10px 12px; }
+.ref-metrics span { font-weight: 700; font-size: 13px; }
+.ref-metrics p { margin: 4px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .report-actions { position: sticky; bottom: 60px; display: flex; gap: 10px; padding: 10px 0; background: linear-gradient(180deg, transparent, var(--bg) 35%); }
 .report-actions .btn { flex: 1; }
 @media (max-width: 400px) {

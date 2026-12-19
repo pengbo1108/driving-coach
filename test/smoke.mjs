@@ -118,6 +118,8 @@ check('含热力图 canvas', !!report.querySelector('#heatmap'));
 check('含速度曲线 canvas', !!report.querySelector('#speedprofile'));
 check('含五维得分行', report.querySelectorAll('.dim-row').length === 5, `实际 ${report.querySelectorAll('.dim-row').length}`);
 check('含公平性面板', !!report.querySelector('.fairness'));
+check('含改进建议', report.textContent.includes('改进建议'));
+check('含参考指标', report.textContent.includes('参考指标'));
 check('含结论文本', report.querySelector('.verdict .winner').textContent.includes('综合更优'));
 check('含事件表或无事件提示', report.querySelectorAll('.event-table').length >= 1 || report.textContent.includes('无显著'));
 check('雷达图例已绘制', report.querySelector('#radar-legend').children.length === 2);
