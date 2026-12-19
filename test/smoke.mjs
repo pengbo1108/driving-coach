@@ -1,0 +1,183 @@
+// smoke.mjs — 浏览器级集成冒烟测试（jsdom + fake-indexeddb）
+// 加载真实 index.html 与 ui.js，注入两条仿真记录，走通：历史渲染→选择→对比报告→设置。
+// 运行：node test/smoke.mjs
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { indexedDB, IDBKeyRange } from 'fake-indexeddb';
+import { drive, toSession, M1, resetSeed } from './gen.mjs';
+import { analyzeSession } from '../js/analysis.js';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const dom = new JSDOM(html, { url: 'http://localhost:8080/', pretendToBeVisual: true });
+const { window } = dom;
+
+// ---- 全局环境 ----
+const g = globalThis;
+const def = (k, v) => Object.defineProperty(g, k, { value: v, configurable: true, writable: true });
+def('window', window); def('document', window.document); def('navigator', window.navigator);
+def('localStorage', window.localStorage);
+// 不覆盖 global performance：Node 原生 performance 可用，避免 jsdom Performance 自递归
+g.requestAnimationFrame = window.requestAnimationFrame.bind(window);
+g.cancelAnimationFrame = window.cancelAnimationFrame.bind(window);
+g.URL = window.URL; g.Blob = window.Blob; g.HTMLElement = window.HTMLElement;
+g.Element = window.Element; g.Node = window.Node; g.HTMLCanvasElement = window.HTMLCanvasElement;
+g.confirm = () => true; g.alert = () => {};
+window.confirm = () => true; window.alert = () => {};
+window.scrollTo = () => {};
+def('indexedDB', indexedDB); window.indexedDB = indexedDB; def('IDBKeyRange', IDBKeyRange); window.IDBKeyRange = IDBKeyRange;
+
+// ---- Canvas 桩（jsdom 无 canvas 实现）----
+function ctxStub() {
+  const target = {
+    measureText: () => ({ width: 10 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    getImageData: () => ({ data: [] }),
+  };
+  return new Proxy(target, {
+    get(t, p) { if (p in t) return t[p]; return () => {}; },
+    set(t, p, v) { t[p] = v; return true; },
+  });
+}
+window.HTMLCanvasElement.prototype.getContext = function () { return ctxStub(); };
+
+// ---- 传感器/定位桩 ----
+window.DeviceMotionEvent = function () {};
+let geoSuccess = null;
+Object.defineProperty(window.navigator, 'geolocation', {
+  value: { watchPosition: (ok) => { geoSuccess = ok; return 1; }, clearWatch: () => {}, getCurrentPosition: () => {} }, configurable: true,
+});
+Object.defineProperty(window.navigator, 'wakeLock', { value: { request: async () => ({ release: async () => {} }) }, configurable: true });
+window.isSecureContext = true;
+
+// ---- 捕获错误 ----
+const errors = [];
+window.addEventListener('error', e => errors.push(e.message));
+const origErr = console.error;
+console.error = (...a) => { errors.push(a.join(' ')); origErr(...a); };
+
+let pass = 0, fail = 0;
+const check = (name, cond, detail = '') => {
+  if (cond) { pass++; console.log(`  ✔ ${name}${detail ? ' [' + detail + ']' : ''}`); }
+  else { fail++; console.error(`  ✘ ${name} ${detail}`); }
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const $ = s => window.document.querySelector(s);
+
+// ---- 启动 UI ----
+await import('../js/ui.js');
+await sleep(120); // init 异步 refreshMeta
+
+console.log('[1] 初始化');
+check('页面加载且记录页激活', $('#page-record').classList.contains('active'));
+check('底部导航 4 个 tab', window.document.querySelectorAll('.tab').length === 4);
+check('支持提示已渲染', $('#support-hint').textContent.length > 0);
+check('默认司机名为时间戳', $('#in-driver').value.startsWith('司机-'), $('#in-driver').value);
+check('默认路线非空', $('#in-route').value.length > 0, $('#in-route').value);
+check('GitHub 配置字段齐全', !!$('#gh-owner') && !!$('#gh-repo') && !!$('#gh-token') && !!$('#gh-branch') && !!$('#gh-auto'));
+check('拉取按钮存在', !!$('#btn-pull'));
+
+console.log('[2] 注入两条同路线仿真记录');
+resetSeed(42);
+const store = await import('../js/store.js');
+const sA = toSession(drive('smooth'), M1, '张三', '上班路线', 1000);
+const sB = toSession(drive('jerky'), M1, '李四', '上班路线', 2000);
+for (const s of [sA, sB]) {
+  const r = analyzeSession(s);
+  s.meta = { duration: r.quality.duration, distance: r.quality.distance, overall: r.result.overall, confidence: r.quality.confidence, scores: r.result.scores };
+  await store.putSession(s);
+}
+const metas = await store.getAllMeta();
+check('两条记录已入库', metas.length === 2, `实际 ${metas.length}`);
+
+console.log('[3] 历史页渲染与选择');
+$('.tab[data-page="history"]').click();
+await sleep(60);
+check('历史页激活', $('#page-history').classList.contains('active'));
+const items = window.document.querySelectorAll('#session-list .session');
+check('渲染 2 条记录卡片', items.length === 2, `实际 ${items.length}`);
+items[0].click(); await sleep(20);
+items[1].click(); await sleep(20);
+check('选中 2 条', window.document.querySelectorAll('#session-list .session.selected').length === 2);
+check('对比按钮出现', !$('#btn-compare').classList.contains('hidden'));
+
+console.log('[4] 对比报告渲染');
+$('#btn-compare').click();
+await sleep(250);
+check('对比页激活', $('#page-compare').classList.contains('active'));
+check('报告容器可见', !$('#compare-report').classList.contains('hidden'));
+const report = $('#compare-report');
+check('含雷达图 canvas', !!report.querySelector('#radar'));
+check('含热力图 canvas', !!report.querySelector('#heatmap'));
+check('含速度曲线 canvas', !!report.querySelector('#speedprofile'));
+check('含五维得分行', report.querySelectorAll('.dim-row').length === 5, `实际 ${report.querySelectorAll('.dim-row').length}`);
+check('含公平性面板', !!report.querySelector('.fairness'));
+check('含结论文本', report.querySelector('.verdict .winner').textContent.includes('综合更优'));
+check('含事件表或无事件提示', report.querySelectorAll('.event-table').length >= 1 || report.textContent.includes('无显著'));
+check('雷达图例已绘制', report.querySelector('#radar-legend').children.length === 2);
+
+console.log('[5] 设置页');
+$('.tab[data-page="settings"]').click();
+await sleep(40);
+check('设置页激活', $('#page-settings').classList.contains('active'));
+check('5 个权重滑块', window.document.querySelectorAll('#weight-sliders input[type=range]').length === 5);
+check('关于文本已渲染', $('#about-text').textContent.includes('重力向量'));
+// 调整权重
+const slider = window.document.querySelector('#weight-sliders input[data-w="comfort"]');
+slider.value = 50; slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+await sleep(20);
+check('权重百分比更新', $('#pct-comfort').textContent !== '30%');
+
+console.log('[6] 记录链路（回放传感器事件 → 结束 → 分析 → 入库）');
+// 用可控时钟回放真实格式的 devicemotion / GPS 事件
+let clock = 0;
+def('performance', { now: () => clock, timeOrigin: 0 });
+resetSeed(7);
+const short = toSession(drive('smooth'), M1, '王五', '下班路线', 9000);
+const mRows = short.motion.filter(r => r[0] <= 9000);
+const gRows = short.gps.filter(r => r[0] <= 9000);
+const events = [
+  ...mRows.map(r => ({ t: r[0], kind: 'm', r })),
+  ...gRows.map(r => ({ t: r[0], kind: 'g', r })),
+].sort((a, b) => a.t - b.t);
+
+$('.tab[data-page="record"]').click(); await sleep(30);
+$('#in-driver').value = '王五'; $('#in-route').value = '下班路线'; $('#in-note').value = '回放测试';
+$('#btn-start').click(); await sleep(60);
+check('记录页进入实时状态', !$('#record-live').classList.contains('hidden'));
+check('G 值球 canvas 存在', !!$('#gball'));
+check('X/Y/Z 读数元素存在', !!$('#g-x') && !!$('#g-y') && !!$('#g-z'));
+check('定位回调已注册', typeof geoSuccess === 'function');
+
+for (const ev of events) {
+  clock = ev.t;
+  if (ev.kind === 'm') {
+    const r = ev.r;
+    const e = new window.Event('devicemotion');
+    e.accelerationIncludingGravity = { x: r[1], y: r[2], z: r[3] };
+    e.rotationRate = { beta: r[4], gamma: r[5], alpha: r[6] };
+    e.interval = 20;
+    window.dispatchEvent(e);
+  } else {
+    const r = ev.r;
+    geoSuccess({ coords: { latitude: r[1], longitude: r[2], speed: r[3], heading: r[4], accuracy: r[5] } });
+  }
+}
+await sleep(40);
+check('实时速度已更新', +$('#g-speed').textContent >= 0);
+check('样本计数 > 100', +$('#g-samples').textContent > 100, $('#g-samples').textContent);
+$('#btn-stop').click();
+await sleep(200);
+check('分析完成显示结果页', !$('#record-result').classList.contains('hidden'));
+check('迷你结果含总分', $('#mini-result').textContent.includes('分'));
+const metas2 = await store.getAllMeta();
+check('新记录已入库（共3条）', metas2.length === 3, `实际 ${metas2.length}`);
+check('新记录司机正确', metas2.some(m => m.driver === '王五' && m.route === '下班路线'));
+
+console.log('[7] 运行时错误');
+check('无未捕获错误', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+console.log(`\n结果: ${pass}/${pass + fail} 通过`);
+if (fail) { console.error(`${fail} 项失败`); process.exit(1); }
+console.log('冒烟测试全部通过 ✔');
+process.exit(0);

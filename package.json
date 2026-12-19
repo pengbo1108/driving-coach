@@ -1,0 +1,18 @@
+{
+  "name": "driving-coach",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "同路线双司机驾驶技术对比评估 PWA（GPS + IMU 融合，任意手机安装姿态）",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/simulate.mjs",
+    "test:github": "node test/github.mjs",
+    "test:smoke": "node test/smoke.mjs",
+    "test:all": "node test/simulate.mjs && node test/github.mjs && node test/smoke.mjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0"
+  }
+}

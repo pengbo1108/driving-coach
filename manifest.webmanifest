@@ -1,0 +1,16 @@
+{
+  "name": "驾评 · 同路线驾驶对比",
+  "short_name": "驾评",
+  "description": "基于 GPS 与 IMU 融合，同路线对比两位司机的舒适/干脆/安全/效率/一致性",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1b2a",
+  "theme_color": "#0d1b2a",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
